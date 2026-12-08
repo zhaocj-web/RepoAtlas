@@ -139,22 +139,34 @@ h2 {
   gap: 12px;
   margin-bottom: 20px;
 }
-.workspace-view-switch {
+.atlas-view-switch {
   display: flex;
   flex-shrink: 0;
   gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--atlas-line);
-  border-radius: 10px;
+  padding: 2px;
+  border-radius: 8px;
+  background: light-dark(#eeeeef, #303034);
 }
-.workspace-view-switch button {
+.atlas-view-switch > button[aria-pressed] {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
   border: 0;
-  border-radius: 7px;
-  padding: 4px 12px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--atlas-muted);
+  box-shadow: none;
 }
-.workspace-view-switch button[aria-pressed='true'] {
-  color: var(--atlas-card);
-  background: var(--atlas-ink);
+.atlas-view-switch > button[aria-pressed='false']:hover {
+  background: light-dark(#e3e3e5, #3b3b40);
+}
+.atlas-view-switch > button[aria-pressed='true'] {
+  background: light-dark(#fff, #505056);
+  color: light-dark(#202124, #f4f4f5);
+  box-shadow: 0 1px 3px #0002;
 }
 .intro {
   color: var(--atlas-muted);

@@ -284,6 +284,24 @@
 - `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.34`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.34.html`，HTML 为 6,606,953 字节。
 - 宿主界面中的对齐效果和折叠交互尚待视觉验收。
 
+### 0.3.35 统一阅读工具栏的图标尺寸
+
+- 文档、Markdown 和来源图标统一为 12 px，与左侧 Wiki 和知识卡片的切换图标同尺寸。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.35`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.35.html`，HTML 为 6,606,977 字节。
+- 宿主工具栏的实际显示效果尚待视觉验收。
+
+### 0.3.36 首页卡片和列表图标切换
+
+- 首页使用 12 px 四宫格和列表图标切换展示方式，与 Wiki 目录共用浅灰圆角分段样式。按钮提供悬停名称与可访问名称，首页默认显示卡片。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.36`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.36.html`，HTML 为 6,606,771 字节。
+- 宿主首页的实际显示与点击切换尚待确认。
+
+### 0.3.37 缩小右侧阅读工具栏按钮
+
+- 文档和 Markdown 改用与左侧一致的分段控件，右侧三个按钮均为 24 × 24 px，内部图标为 12 px。来源继续使用独立按钮。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.37`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.37.html`，HTML 为 6,606,410 字节。
+- 宿主界面实际渲染尺寸尚待确认。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

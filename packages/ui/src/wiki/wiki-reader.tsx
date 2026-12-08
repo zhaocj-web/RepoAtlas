@@ -7,7 +7,7 @@ import type { WikiReaderEntry } from './reader-state.ts';
 import { wikiTaskStages } from './wiki-task.tsx';
 import type { WikiPanelProps } from './types.ts';
 import { MermaidDiagram } from './mermaid-diagram.tsx';
-import { WikiIcon } from './wiki-icon.tsx';
+import { AtlasIcon } from '../atlas-icon.tsx';
 import { WikiCards } from './wiki-cards.tsx';
 
 type SelectPageParams = { readonly id: string };
@@ -188,7 +188,7 @@ export function WikiReader(props: WikiReaderProps) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <div className="directory-view-switch" role="group" aria-label="项目视图">
+          <div className="atlas-view-switch" role="group" aria-label="项目视图">
             <button
               type="button"
               aria-label="Wiki"
@@ -196,7 +196,7 @@ export function WikiReader(props: WikiReaderProps) {
               aria-pressed={mode === 'read'}
               onClick={() => setMode('read')}
             >
-              <WikiIcon name="book" size={12} />
+              <AtlasIcon name="book" size={12} />
             </button>
             <button
               type="button"
@@ -205,7 +205,7 @@ export function WikiReader(props: WikiReaderProps) {
               aria-pressed={mode === 'cards'}
               onClick={() => setMode('cards')}
             >
-              <WikiIcon name="cards" size={12} />
+              <AtlasIcon name="cards" size={12} />
             </button>
           </div>
         </div>
@@ -252,7 +252,7 @@ export function WikiReader(props: WikiReaderProps) {
               {page ? `${references.length} 处来源` : ''}
             </span>
             <nav className="reader-view-controls" aria-label="阅读方式">
-              <div className="reader-view-switch">
+              <div className="atlas-view-switch">
                 <button
                   type="button"
                   aria-label="文档"
@@ -260,7 +260,7 @@ export function WikiReader(props: WikiReaderProps) {
                   aria-pressed={view === 'document'}
                   onClick={() => setView('document')}
                 >
-                  <WikiIcon name="eye" />
+                  <AtlasIcon name="eye" size={12} />
                 </button>
                 <button
                   type="button"
@@ -269,7 +269,7 @@ export function WikiReader(props: WikiReaderProps) {
                   aria-pressed={view === 'markdown'}
                   onClick={() => setView('markdown')}
                 >
-                  <WikiIcon name="code" />
+                  <AtlasIcon name="code" size={12} />
                 </button>
               </div>
               <button
@@ -280,7 +280,7 @@ export function WikiReader(props: WikiReaderProps) {
                 aria-pressed={view === 'sources'}
                 onClick={() => setView('sources')}
               >
-                <WikiIcon name="menu" />
+                <AtlasIcon name="menu" size={12} />
               </button>
             </nav>
           </div>
@@ -288,7 +288,7 @@ export function WikiReader(props: WikiReaderProps) {
         <div className="reader-scroll">
           {!page ? (
             <div className="wiki-empty">
-              <WikiIcon name="book" size={40} />
+              <AtlasIcon name="book" size={40} />
               <h1>{pages.length ? '请选择左侧文档' : '还没有 Wiki 文档'}</h1>
               <p>
                 {pages.length
@@ -419,7 +419,7 @@ export function WikiReader(props: WikiReaderProps) {
                       className="source-row"
                       onClick={() => openSource(source)}
                     >
-                      <WikiIcon name="file" />
+                      <AtlasIcon name="file" />
                       <span>{source.path}</span>
                       <code>
                         L{source.startLine}–L{source.endLine}

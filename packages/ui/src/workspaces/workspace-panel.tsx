@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Workspace, WorkspaceReadResult } from '@repo-atlas/core';
+import { AtlasIcon } from '../atlas-icon.tsx';
 
 export type WorkspacePanelState =
   | { readonly status: 'loading' }
@@ -79,20 +80,24 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             <h1>工作区</h1>
             <p className="intro">选择一个本机项目，阅读或生成它的 Wiki。</p>
           </div>
-          <div className="workspace-view-switch" role="group" aria-label="项目展示方式">
+          <div className="atlas-view-switch" role="group" aria-label="项目展示方式">
             <button
               type="button"
+              aria-label="卡片"
+              title="卡片"
               aria-pressed={view === 'cards'}
               onClick={() => setView('cards')}
             >
-              卡片
+              <AtlasIcon name="cards" size={12} />
             </button>
             <button
               type="button"
+              aria-label="列表"
+              title="列表"
               aria-pressed={view === 'list'}
               onClick={() => setView('list')}
             >
-              列表
+              <AtlasIcon name="menu" size={12} />
             </button>
           </div>
         </header>

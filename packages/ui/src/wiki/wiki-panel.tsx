@@ -3,7 +3,7 @@ import type { WikiPanelProps } from './types.ts';
 import { WikiManagement } from './wiki-management.tsx';
 import { WikiReader } from './wiki-reader.tsx';
 import { wikiTaskStages } from './wiki-task.tsx';
-import { WikiIcon } from './wiki-icon.tsx';
+import { AtlasIcon } from '../atlas-icon.tsx';
 export type { WikiAction, WikiPanelProps } from './types.ts';
 
 /** 阅读和知识卡片保留独立视图，管理由插件提供容器展示，不中断生成任务。 */
@@ -44,7 +44,7 @@ export function WikiPanel(props: WikiPanelProps) {
             disabled={props.busy}
             onClick={props.onBack}
           >
-            <WikiIcon name="back" />
+            <AtlasIcon name="back" />
           </button>
           <strong title={props.project.root}>{name}</strong>
         </div>
@@ -61,7 +61,7 @@ export function WikiPanel(props: WikiPanelProps) {
           aria-controls={managementId}
           onClick={() => setManageOpen(true)}
         >
-          <WikiIcon name="settings" />
+          <AtlasIcon name="settings" />
           {props.dirty && (
             <>
               <span className="unsaved-dot" aria-hidden="true" />

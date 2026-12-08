@@ -1,4 +1,4 @@
-type WikiIconProps = {
+type AtlasIconProps = {
   readonly name:
     'back' | 'book' | 'menu' | 'file' | 'settings' | 'cards' | 'eye' | 'code';
   readonly size?: number;
@@ -15,7 +15,7 @@ const paths = {
 };
 
 /** 与宿主颜色一致的线性图标，按钮可访问名称由调用方提供。 */
-export function WikiIcon(props: WikiIconProps) {
+export function AtlasIcon(props: AtlasIconProps) {
   return (
     <svg
       width={props.size ?? 16}

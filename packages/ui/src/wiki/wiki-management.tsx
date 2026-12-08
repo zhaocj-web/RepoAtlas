@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
 import { WikiSettingsForm } from './wiki-settings.tsx';
 import { WikiTask } from './wiki-task.tsx';
-import { WikiIcon } from './wiki-icon.tsx';
+import { AtlasIcon } from '../atlas-icon.tsx';
 
 type WikiManagementProps = Pick<
   WikiPanelProps,
@@ -40,7 +40,7 @@ export function WikiManagement(props: WikiManagementProps) {
             aria-current={section === item.id ? 'page' : undefined}
             onClick={() => setSection(item.id)}
           >
-            <WikiIcon name={item.icon} />
+            <AtlasIcon name={item.icon} />
             {item.label}
           </button>
         ))}
