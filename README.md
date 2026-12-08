@@ -1,6 +1,7 @@
 # RepoAtlas
 
-当前实现 Codex 与 DeepSeek Harness（DSH）的本机工作区读取。各端独立打包，不包含 Web 界面。
+当前实现 Codex 与 DeepSeek Harness（DSH）的本机工作区读取。各端独立打包。
+Codex 提供左侧导航中的 RepoAtlas 入口和 React 只读工作区列表；DSH 当前提供原生读取工具。
 
 DeepSeek 原生插件的安装、接口范围和兼容说明见 [DeepSeek 插件说明](./plugins/deepseek/README.md)。
 下文的 MCP 与数据库说明仅适用于 Codex。
@@ -38,10 +39,18 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 
 ## 使用插件
 
-1. 运行 `pnpm build`，生成 `plugins/codex/dist/index.js`。
-2. 本仓库的 `.agents/plugins/marketplace.json` 提供本地插件目录。
-3. 在支持仓库插件目录的 Codex 客户端中启用 `repo-atlas-codex`。
-4. 在新会话中调用 `list_workspaces`。这是唯一的工具，没有写入能力。
+1. 使用 Node.js 24+ 执行 `pnpm install:codex`，构建并通过 Codex CLI 安装插件。
+2. 安装命令生成 `plugins/codex/dist/plugin/`，在该本机安装副本中将插件进程的 `PATH` 设为当前 Node 所在目录。启动命令仍为 `node`，不影响宿主或其他插件的环境。
+3. 重新加载 Codex 插件，在左侧导航中打开 **RepoAtlas**，查看工作区及全部根目录，点击“刷新列表”重新读取。
+4. 也可以在聊天中调用 `list_workspaces`。`open_workspaces` 是供宿主导航使用的 UI 入口，两个工具都没有写入能力。
+
+左侧入口使用 MCP Extensions 的 `global` 声明，需要宿主支持该扩展。
+界面和 React 随插件打包，不启动额外 Web 服务；页面通过 MCP Apps 桥接读取数据，支持宿主浅色和深色主题。
+全局入口没有可信的当前工作区上下文，因此默认 `isCurrent: null`，不会将插件目录误认为当前工作区。
+
+本仓库的 `.agents/plugins/marketplace.json` 指向上述安装副本。
+该副本被 Git 忽略，包含本机运行时路径，不用于跨机器分发；换机器或移除 Node 安装后需重新执行安装命令。
+通用分发仍使用下列源码声明和构建产物，由目标机器配置 Node.js 24+。
 
 不同版本的插件安装入口可能不同；可参照 [Codex 本地插件说明](https://developers.openai.com/plugins/build/plugins)。
 如果使用 MCP 配置接入，将 stdio 命令设为 Node.js 24+ 的实际路径，参数为构建产物的绝对路径。
@@ -102,8 +111,10 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 ## 代码结构
 
 - `packages/core`：工作区模型和纯数据转换。
+- `packages/ui`：共享 React 展示组件，通过 props 接收数据与刷新回调，不直接调用宿主。
 - `plugins/codex/src/workspaces`：Codex 数据校验与只读 I/O。
 - `plugins/codex/src/server`：MCP 工具注册。
+- `plugins/codex/src/ui`：Codex MCP Apps 浏览器适配层与主题样式；构建为插件内的 HTML 资源。
 - `plugins/codex/src/index.ts`：唯一运行入口，读取环境配置并启动 MCP 服务。
 - `plugins/deepseek/src`：DSH 原生工具与宿主工作区服务适配。
 - `scripts/build.ts`：分别生成 Codex 与 DeepSeek 的独立插件产物。

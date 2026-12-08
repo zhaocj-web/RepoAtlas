@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { createServer } from './server/create-server.js';
+import { createServer } from './server/create-server.ts';
 
 /** 唯一启动入口：读取环境配置并启动 MCP 服务，供 Codex 调用工作区工具。 */
 async function main(): Promise<void> {

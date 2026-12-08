@@ -1,5 +1,5 @@
 import type { WorkspaceReadResult } from '@repo-atlas/core';
-import { normalizeDeepSeekWorkspaces } from './normalize-deepseek-workspaces.js';
+import { normalizeDeepSeekWorkspaces } from './normalize-deepseek-workspaces.ts';
 
 /** 只暴露所需的只读方法，不向业务层传递宿主创建、删除或修改工作区的能力。 */
 export type DeepSeekWorkspaceRegistry = {

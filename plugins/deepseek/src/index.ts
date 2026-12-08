@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-workspace';
-import { createWorkspaceTool } from './tools/create-workspace-tool.js';
+import { createWorkspaceTool } from './tools/create-workspace-tool.ts';
 
 export const name = 'repo-atlas';
 export const inject = ['tools'];

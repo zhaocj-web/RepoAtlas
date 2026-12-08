@@ -1,8 +1,8 @@
 import { isAbsolute } from 'node:path';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import { z } from 'zod';
-import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.js';
-import type { DeepSeekWorkspaceRegistry } from '../workspaces/read-workspaces.js';
+import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.ts';
+import type { DeepSeekWorkspaceRegistry } from '../workspaces/read-workspaces.ts';
 
 const inputSchema = z
   .object({

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "repo-atlas-codex",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "读取本机 Codex 已登记的工作区及关联根目录。",
   "extensions": {
     "com.openai": {

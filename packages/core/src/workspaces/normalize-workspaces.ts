@@ -1,4 +1,4 @@
-import type { Workspace, WorkspaceProject } from './types.js';
+import type { Workspace, WorkspaceProject } from './types.ts';
 
 export type NormalizeWorkspacesParams = {
   readonly projects: readonly WorkspaceProject[];

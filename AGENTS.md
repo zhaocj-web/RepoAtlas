@@ -2,7 +2,7 @@
 
 ## 当前范围
 
-- 当前只实现 Codex 与 DeepSeek Harness（DSH）本机已登记工作区的读取，不实现 UI 或工作区管理。
+- 当前实现 Codex 与 DeepSeek Harness（DSH）本机已登记工作区的读取；Codex 提供左侧 RepoAtlas 入口及只读列表，不实现工作区管理。DSH 暂不提供 UI。
 - 各端插件独立安装、配置、运行与卸载；禁止插件间依赖。
 - 当前实现不覆盖远程主机、云端项目或未适配的 Agent。
 - DeepSeek 指 DSH 宿主；直接读取 workspaceRegistry.list()，不将模型 API 当作工作区来源。
@@ -13,7 +13,7 @@
 - 每个包以 src/index.ts 作为唯一源码主入口；跨包仅使用公开入口。
 - 按功能组织模块。共享核心不依赖 React、Node.js I/O 或具体宿主。
 - 平台副作用集中在适配层；共享代码随插件打包，不要求另装共享包。
-- 自定义 Web UI 将来统一使用 React + TSX，当前不引入 UI 依赖。
+- 自定义 Web UI 使用 React + TSX，共享展示组件放在 packages/ui，宿主桥接集中在对应插件适配层。
 
 ## 环境变量
 

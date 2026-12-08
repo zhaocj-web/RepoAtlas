@@ -3,7 +3,7 @@ import { isAbsolute, normalize } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { normalizeWorkspaces } from '@repo-atlas/core';
 import type { WorkspaceReadResult } from '@repo-atlas/core';
-import { parseProjectRows } from './parse-project-rows.js';
+import { parseProjectRows } from './parse-project-rows.ts';
 
 const source = 'codex-state-db';
 
