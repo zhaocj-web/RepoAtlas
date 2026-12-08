@@ -16,12 +16,17 @@
   );
   color: var(--atlas-ink);
   background: var(--atlas-card);
-  font-size: 13px;
+  font-size: 12px;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
 }
 * {
   box-sizing: border-box;
+  /* 仅隐藏插件文档内的滚动条，保留各容器的原生滚动行为。 */
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 body {
   margin: 0;
@@ -30,11 +35,11 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 5px 10px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.5;
   color: inherit;
   background: var(--atlas-card);
@@ -61,13 +66,13 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.4;
   text-wrap: balance;
 }
 h2 {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -78,14 +83,14 @@ h2 {
   font-size: 11px;
 }
 .secondary {
-  margin-top: 10px;
+  margin-top: 8px;
   line-height: 1.7;
 }
 .panel-heading,
 .workspace-heading {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .panel-heading {
@@ -101,21 +106,21 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 16px 24px;
+  gap: 12px;
+  padding: 14px 20px;
 }
 .workspace-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 .workspace-brand strong {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 .workspace-brand span {
-  padding-left: 12px;
+  padding-left: 10px;
   border-left: 1px solid var(--atlas-line);
   color: var(--atlas-muted);
   font-size: 11px;
@@ -124,19 +129,41 @@ h2 {
   width: 100%;
   max-width: 900px;
   margin: 0 auto;
-  padding: 24px 24px 36px;
+  padding: 20px 20px 32px;
 }
 .workspace-page-heading {
-  margin-bottom: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.workspace-view-switch {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--atlas-line);
+  border-radius: 10px;
+}
+.workspace-view-switch button {
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 12px;
+}
+.workspace-view-switch button[aria-pressed='true'] {
+  color: var(--atlas-card);
+  background: var(--atlas-ink);
 }
 .intro {
   color: var(--atlas-muted);
-  margin-top: 7px;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: 11px;
   line-height: 1.7;
 }
 .summary {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   font-variant-numeric: tabular-nums;
 }
 .workspaces,
@@ -147,23 +174,50 @@ h2 {
 }
 .workspaces {
   display: grid;
-  gap: 14px;
+  gap: 12px;
+}
+.workspaces[data-view='cards'] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  align-items: start;
 }
 .workspace {
-  padding: 20px 20px;
+  min-width: 0;
+  padding: 16px 16px;
   background: var(--atlas-card);
   border: 1px solid var(--atlas-line);
   border-radius: 18px;
 }
+.workspaces[data-view='list'] {
+  gap: 0;
+  border-top: 1px solid var(--atlas-line);
+}
+.workspaces[data-view='list'] .workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 230px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--atlas-line);
+  border-radius: 0;
+}
+.workspaces[data-view='list'] .paths,
+.workspaces[data-view='list'] .secondary {
+  margin-top: 0;
+}
+.workspaces[data-view='list'] .paths li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
 .workspace-avatar {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: 10px;
   background: var(--atlas-surface);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 .workspace-heading h2 {
@@ -174,16 +228,16 @@ h2 {
   white-space: nowrap;
 }
 .paths {
-  margin-top: 14px;
+  margin-top: 12px;
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .paths li {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding-top: 10px;
+  gap: 12px;
+  padding-top: 8px;
   border-top: 1px solid var(--atlas-line);
 }
 .paths code {
@@ -204,33 +258,37 @@ h2 {
   font-size: 11px;
   border: 1px solid var(--atlas-line);
   border-radius: 6px;
-  padding: 3px 6px;
+  padding: 3px 5px;
 }
 .notice {
-  padding: 20px;
+  padding: 16px;
   border: 1px solid var(--atlas-line);
   border-radius: 14px;
   background: var(--atlas-card);
   line-height: 1.7;
 }
 .notice h2 {
-  margin-bottom: 7px;
+  margin-bottom: 6px;
 }
 .workspace-footnote {
-  margin-top: 18px;
+  margin-top: 16px;
   font-size: 11px;
   line-height: 1.7;
   color: var(--atlas-muted);
 }
 @media (max-width: 560px) {
+  .workspaces[data-view='list'] .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
   .workspace-toolbar {
-    padding: 14px;
+    padding: 12px;
   }
   .workspace-content {
-    padding: 18px 14px 28px;
+    padding: 16px 12px 24px;
   }
   .workspace {
-    padding: 16px;
+    padding: 14px;
   }
   .workspace-brand span {
     display: none;
@@ -238,6 +296,6 @@ h2 {
   .paths li {
     align-items: flex-start;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
   }
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Workspace, WorkspaceReadResult } from '@repo-atlas/core';
 
 export type WorkspacePanelState =
@@ -55,6 +56,7 @@ function WorkspaceItem(props: WorkspaceItemProps) {
 
 /** 共享只读工作区视图；宿主连接与刷新副作用由调用方负责。 */
 export function WorkspacePanel(props: WorkspacePanelProps) {
+  const [view, setView] = useState<'cards' | 'list'>('cards');
   const result = props.state.status === 'ready' ? props.state.result : undefined;
   return (
     <main className="workspace-panel">
@@ -73,8 +75,26 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
       </header>
       <div className="workspace-content">
         <header className="workspace-page-heading">
-          <h1>工作区</h1>
-          <p className="intro">选择一个本机项目，阅读或生成它的 Wiki。</p>
+          <div>
+            <h1>工作区</h1>
+            <p className="intro">选择一个本机项目，阅读或生成它的 Wiki。</p>
+          </div>
+          <div className="workspace-view-switch" role="group" aria-label="项目展示方式">
+            <button
+              type="button"
+              aria-pressed={view === 'cards'}
+              onClick={() => setView('cards')}
+            >
+              卡片
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
+              列表
+            </button>
+          </div>
         </header>
         <section aria-label="工作区列表" aria-busy={props.state.status === 'loading'}>
           {props.state.status === 'loading' && (
@@ -109,7 +129,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
               <p role="status" className="summary">
                 共 {result.workspaces.length} 个登记项目
               </p>
-              <ul className="workspaces">
+              <ul className="workspaces" data-view={view}>
                 {result.workspaces.map((workspace) => (
                   <WorkspaceItem
                     key={workspace.id}

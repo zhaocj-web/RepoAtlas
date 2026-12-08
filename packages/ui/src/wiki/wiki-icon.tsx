@@ -1,5 +1,6 @@
 type WikiIconProps = {
-  readonly name: 'back' | 'book' | 'menu' | 'file' | 'settings';
+  readonly name:
+    'back' | 'book' | 'menu' | 'file' | 'settings' | 'cards' | 'eye' | 'code';
   readonly size?: number;
 };
 const paths = {
@@ -8,6 +9,9 @@ const paths = {
   menu: 'M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01',
   file: 'M14 2H5v20h14V7l-5-5Zm0 0v6h5M8 12h8M8 16h8',
   settings: 'M4 7h16M4 17h16M8 4v6m8 4v6',
+  cards: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  code: 'm8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18',
 };
 
 /** 与宿主颜色一致的线性图标，按钮可访问名称由调用方提供。 */

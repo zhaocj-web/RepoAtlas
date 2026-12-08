@@ -2,14 +2,12 @@ import { useId, useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
 import { WikiManagement } from './wiki-management.tsx';
 import { WikiReader } from './wiki-reader.tsx';
-import { WikiCards } from './wiki-cards.tsx';
 import { wikiTaskStages } from './wiki-task.tsx';
 import { WikiIcon } from './wiki-icon.tsx';
 export type { WikiAction, WikiPanelProps } from './types.ts';
 
 /** 阅读和知识卡片保留独立视图，管理由插件提供容器展示，不中断生成任务。 */
 export function WikiPanel(props: WikiPanelProps) {
-  const [view, setView] = useState<'read' | 'cards'>('read');
   const [manageOpen, setManageOpen] = useState(false);
   const managementId = useId();
   const [selected, setSelected] = useState('');
@@ -50,18 +48,6 @@ export function WikiPanel(props: WikiPanelProps) {
           </button>
           <strong title={props.project.root}>{name}</strong>
         </div>
-        <nav className="view-tabs project-tabs" aria-label="项目视图">
-          {(['read', 'cards'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={view === item}
-              onClick={() => setView(item)}
-            >
-              {{ read: 'Wiki', cards: '知识卡片' }[item]}
-            </button>
-          ))}
-        </nav>
         <span className="project-status" data-status={job?.status ?? 'empty'}>
           <span className="project-status-dot" aria-hidden="true" />
           {job ? wikiTaskStages[job.status] : '尚未生成'}
@@ -85,23 +71,12 @@ export function WikiPanel(props: WikiPanelProps) {
         </button>
       </header>
       {!manageOpen && notices}
-      <div hidden={view !== 'read'} className="project-view">
+      <div className="project-view">
         <WikiReader
           manifest={props.project.manifest}
           job={props.project.job}
           selected={selected}
           onSelect={(params) => setSelected(params.id)}
-          onSource={props.onSource}
-          onManage={() => setManageOpen(true)}
-        />
-      </div>
-      <div hidden={view !== 'cards'} className="project-view scroll-view">
-        <WikiCards
-          manifest={props.project.manifest}
-          onRead={(params) => {
-            setSelected(params.id);
-            setView('read');
-          }}
           onSource={props.onSource}
           onManage={() => setManageOpen(true)}
         />

@@ -38,6 +38,7 @@ export type WikiPanelProps = {
     readonly immediate?: boolean;
   }) => void;
   readonly onSource: (params: {
+    readonly jobId?: string;
     readonly path: string;
     readonly startLine: number;
     readonly endLine: number;

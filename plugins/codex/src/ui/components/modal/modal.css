@@ -1,8 +1,8 @@
 /* Codex 插件内的公共弹窗；固定标题和操作区，内容自行滚动。 */
 .atlas-modal {
-  width: min(820px, calc(100vw - 48px));
+  width: min(780px, calc(100vw - 48px));
   height: min(
-    640px,
+    600px,
     calc(100dvh - 48px - var(--safe-top, 0px) - var(--safe-bottom, 0px))
   );
   max-width: calc(100vw - 24px);
@@ -29,18 +29,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   flex-shrink: 0;
-  padding: 16px 20px 12px;
+  padding: 14px 16px 10px;
 }
 .atlas-modal-header h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
 }
 .atlas-modal .modal-close {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   padding: 0;
   border: 0;
@@ -63,7 +63,7 @@
 .atlas-modal-footer {
   flex-shrink: 0;
   border-top: 1px solid var(--atlas-line);
-  padding: 14px 20px;
+  padding: 12px 16px;
 }
 @media (max-width: 560px) {
   .atlas-modal {
@@ -72,9 +72,9 @@
     border-radius: 18px;
   }
   .atlas-modal-header {
-    padding: 12px 14px 8px;
+    padding: 10px 12px 7px;
   }
   .atlas-modal-footer {
-    padding: 10px 14px;
+    padding: 8px 12px;
   }
 }

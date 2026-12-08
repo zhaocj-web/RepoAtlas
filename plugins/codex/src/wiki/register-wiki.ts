@@ -199,15 +199,18 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
     title: '读取 Wiki 引用快照',
     schema: {
       ...rootInput.shape,
+      jobId: z.string().min(1).optional(),
       path: z.string(),
       startLine: z.number().int().positive(),
       endLine: z.number().int().positive(),
     },
     readOnly: true,
     execute: async (input) => {
-      const source = store
-        .read({ root: await root(input) })
-        .manifest?.snapshot.sources.find((source) => source.path === input.path);
+      const state = store.read({ root: await root(input) });
+      if (input.jobId && state.job?.id !== input.jobId)
+        throw new Error('生成任务已更新，请刷新页面后重新查看引用。');
+      const snapshot = input.jobId ? state.job?.snapshot : state.manifest?.snapshot;
+      const source = snapshot?.sources.find((source) => source.path === input.path);
       if (
         !source ||
         input.startLine < source.startLine ||
@@ -215,7 +218,7 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
         input.endLine < input.startLine ||
         input.endLine - input.startLine > 250
       )
-        throw new Error('引用超出已发布源码快照范围。');
+        throw new Error('引用超出当前文档源码快照范围。');
       return {
         path: source.path,
         hash: source.hash,

@@ -17,6 +17,7 @@ type ChangeParams = { readonly settings: WikiSettings; readonly immediate?: bool
 type ActionParams = { readonly action: WikiAction };
 type CallParams = { readonly name: string; readonly args: Record<string, unknown> };
 type SourceParams = {
+  readonly jobId?: string;
   readonly path: string;
   readonly startLine: number;
   readonly endLine: number;
