@@ -246,7 +246,13 @@ export function WikiPanel(props: WikiPanelProps) {
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     components={{
-                      code: (props) => props.className === 'language-mermaid' && typeof props.children === 'string' ? <MermaidDiagram source={props.children} /> : <code className={props.className}>{props.children}</code>,
+                      code: (props) =>
+                        props.className === 'language-mermaid' &&
+                        typeof props.children === 'string' ? (
+                          <MermaidDiagram source={props.children} />
+                        ) : (
+                          <code className={props.className}>{props.children}</code>
+                        ),
                       a: (link) => (
                         <a
                           href={link.href}

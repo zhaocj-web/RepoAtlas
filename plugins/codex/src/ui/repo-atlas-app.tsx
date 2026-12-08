@@ -178,17 +178,15 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
         );
       else {
         const control = params.action === 'pause' || params.action === 'cancel';
-        const result = z
-          .object({ project: projectSchema })
-          .parse(
-            await call({
-              name: control ? 'wiki_control' : 'wiki_generate',
-              args: {
-                root,
-                ...(control ? { action: params.action } : { mode: params.action }),
-              },
-            }),
-          );
+        const result = z.object({ project: projectSchema }).parse(
+          await call({
+            name: control ? 'wiki_control' : 'wiki_generate',
+            args: {
+              root,
+              ...(control ? { action: params.action } : { mode: params.action }),
+            },
+          }),
+        );
         setProject(result.project);
       }
     } catch (error) {

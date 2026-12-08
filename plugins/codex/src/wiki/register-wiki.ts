@@ -53,7 +53,7 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
         .flatMap((workspace) => workspace.paths)
         .map((path) => realpath(path)),
     );
-    return paths.flatMap((path) => path.status === 'fulfilled' ? [path.value] : []);
+    return paths.flatMap((path) => (path.status === 'fulfilled' ? [path.value] : []));
   }
   const engine = new WikiEngine({ store, client, registeredRoots });
   /** 每次工具调用重新校验真实路径，不信任浏览器传入任意目录。 */

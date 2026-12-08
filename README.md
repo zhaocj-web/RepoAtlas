@@ -141,10 +141,10 @@ Wiki 内容规范、读者路线、生成阶段和配置语义参考 [dsh-repowi
 
 新增环境变量：
 
-| 变量 | 默认值与用途 |
-| --- | --- |
-| `REPO_ATLAS_WIKI_DATA_DIR` | `$CODEX_HOME/repo-atlas`；存储配置、任务检查点、源码快照和 Wiki 版本，必须为绝对路径 |
-| `REPO_ATLAS_CODEX_EXECUTABLE` | 安装时从 PATH 查找 Codex 并固定到本机安装副本；可显式指定绝对路径 |
+| 变量                          | 默认值与用途                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `REPO_ATLAS_WIKI_DATA_DIR`    | `$CODEX_HOME/repo-atlas`；存储配置、任务检查点、源码快照和 Wiki 版本，必须为绝对路径 |
+| `REPO_ATLAS_CODEX_EXECUTABLE` | 安装时从 PATH 查找 Codex 并固定到本机安装副本；可显式指定绝对路径                    |
 
 `pnpm install:codex` 在启动时加载根目录 `.env`（系统环境优先），把必要的运行路径写入本机安装副本 `dist/runtime-config.json`；不复制 `.env` 或凭证。运行时环境变量优先于安装副本配置。插件运行期间不搜索开发仓库 `.env`。
 
