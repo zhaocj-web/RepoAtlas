@@ -6,3 +6,4 @@ lib/
 .env
 .env.*
 !.env.example
+.qoder/
