@@ -262,6 +262,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
               id={params.id}
               open={params.open}
               title={params.title}
+              footer={params.footer}
               onClose={params.onClose}
             >
               {params.children}

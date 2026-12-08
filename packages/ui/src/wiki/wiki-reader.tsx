@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { WikiManifest, WikiPage } from '@repo-atlas/wiki';
+import type { WikiJob, WikiManifest } from '@repo-atlas/wiki';
+import { createReaderState } from './reader-state.ts';
+import type { WikiReaderEntry } from './reader-state.ts';
+import { wikiTaskStages } from './wiki-task.tsx';
 import type { WikiPanelProps } from './types.ts';
 import { MermaidDiagram } from './mermaid-diagram.tsx';
 import { WikiIcon } from './wiki-icon.tsx';
 
 type WikiReaderProps = {
   readonly manifest: WikiManifest | null;
+  readonly job: WikiJob | null;
   readonly selected: string;
   readonly onSelect: (params: { readonly id: string }) => void;
   readonly onSource: WikiPanelProps['onSource'];
@@ -15,7 +19,7 @@ type WikiReaderProps = {
 };
 type ContentParams = { readonly content: string };
 type DirectoryProps = {
-  readonly pages: readonly WikiPage[];
+  readonly pages: readonly WikiReaderEntry[];
   readonly parent: string | null;
   readonly selected: string;
   readonly onSelect: WikiReaderProps['onSelect'];
@@ -72,6 +76,27 @@ function headings(params: ContentParams) {
   return items;
 }
 
+type DirectoryButtonProps = {
+  readonly entry: WikiReaderEntry;
+  readonly selected: string;
+  readonly onSelect: WikiReaderProps['onSelect'];
+};
+
+/** 目录项可在正文生成前选择；标签展示本轮进度，不把规划当作已发布文档。 */
+function DirectoryButton(props: DirectoryButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-current={props.selected === props.entry.plan.id ? 'page' : undefined}
+      onClick={() => props.onSelect({ id: props.entry.plan.id })}
+    >
+      <WikiIcon name="file" size={14} />
+      <span className="directory-item-title">{props.entry.plan.title}</span>
+      <span className="directory-item-status">{props.entry.status}</span>
+    </button>
+  );
+}
+
 /** 递归显示最多三层目录；使用原生 details 提供折叠和键盘操作。 */
 function PageDirectory(props: DirectoryProps) {
   return (
@@ -84,12 +109,11 @@ function PageDirectory(props: DirectoryProps) {
             props.pages.some((item) => item.plan.parentId === page.plan.id) ? (
               <details open>
                 <summary>
-                  <button
-                    aria-current={props.selected === page.plan.id ? 'page' : undefined}
-                    onClick={() => props.onSelect({ id: page.plan.id })}
-                  >
-                    {page.plan.title}
-                  </button>
+                  <DirectoryButton
+                    entry={page}
+                    selected={props.selected}
+                    onSelect={props.onSelect}
+                  />
                 </summary>
                 <PageDirectory
                   pages={props.pages}
@@ -100,14 +124,11 @@ function PageDirectory(props: DirectoryProps) {
                 />
               </details>
             ) : (
-              <button
-                aria-current={props.selected === page.plan.id ? 'page' : undefined}
-                onClick={() => props.onSelect({ id: page.plan.id })}
-              >
-                <WikiIcon name="file" size={14} />
-                <span>{page.plan.title}</span>
-                {!page.verified && <span className="unverified-dot" title="待核验" />}
-              </button>
+              <DirectoryButton
+                entry={page}
+                selected={props.selected}
+                onSelect={props.onSelect}
+              />
             )}
           </li>
         ))}
@@ -121,13 +142,14 @@ export function WikiReader(props: WikiReaderProps) {
   const [route, setRoute] = useState('all');
   const [sidebar, setSidebar] = useState(true);
   const [view, setView] = useState<'document' | 'markdown' | 'sources'>('document');
-  const page =
-    props.manifest?.pages.find((page) => page.plan.id === props.selected) ??
-    props.manifest?.pages[0];
-  const pages = props.manifest?.pages ?? [];
+  const [version, setVersion] = useState<'latest' | 'published'>('latest');
+  const reader = createReaderState({ manifest: props.manifest, job: props.job, version });
+  const pages = reader.entries;
+  const entry = pages.find((item) => item.plan.id === props.selected) ?? pages[0];
+  const page = entry?.page;
   const routeIds =
     route === 'user' || route === 'developer' || route === 'maintainer'
-      ? props.manifest?.outline.readingPaths[route]
+      ? reader.outline?.readingPaths[route]
       : undefined;
   const visible = (
     routeIds
@@ -140,11 +162,25 @@ export function WikiReader(props: WikiReaderProps) {
   );
   const references = citations({ content: page?.content ?? '' });
   const outline = headings({ content: page?.content ?? '' });
-  const pageIndex = pages.findIndex((item) => item.plan.id === page?.plan.id);
+  const pageIndex = pages.findIndex((item) => item.plan.id === entry?.plan.id);
   return (
     <div className="wiki-workspace">
       {sidebar && (
         <aside className="wiki-directory">
+          {reader.unpublished && props.manifest && (
+            <label className="route-picker">
+              <span className="sr-only">Wiki 版本</span>
+              <select
+                value={version}
+                onChange={(event) =>
+                  setVersion(event.target.value === 'published' ? 'published' : 'latest')
+                }
+              >
+                <option value="latest">本轮规划</option>
+                <option value="published">已发布版本</option>
+              </select>
+            </label>
+          )}
           <input
             type="search"
             aria-label="搜索 Wiki 页面"
@@ -152,10 +188,6 @@ export function WikiReader(props: WikiReaderProps) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button className="task-navigation" onClick={props.onManage}>
-            <WikiIcon name="book" />
-            任务与设置
-          </button>
           <label className="route-picker">
             <span className="sr-only">阅读路线</span>
             <select value={route} onChange={(event) => setRoute(event.target.value)}>
@@ -170,12 +202,11 @@ export function WikiReader(props: WikiReaderProps) {
               <ul>
                 {visible.map((item) => (
                   <li key={item.plan.id}>
-                    <button
-                      aria-current={page?.plan.id === item.plan.id ? 'page' : undefined}
-                      onClick={() => props.onSelect({ id: item.plan.id })}
-                    >
-                      {item.plan.title}
-                    </button>
+                    <DirectoryButton
+                      entry={item}
+                      selected={entry?.plan.id ?? ''}
+                      onSelect={props.onSelect}
+                    />
                   </li>
                 ))}
               </ul>
@@ -183,7 +214,7 @@ export function WikiReader(props: WikiReaderProps) {
               <PageDirectory
                 pages={pages}
                 parent={null}
-                selected={page?.plan.id ?? ''}
+                selected={entry?.plan.id ?? ''}
                 onSelect={props.onSelect}
                 depth={1}
               />
@@ -195,8 +226,11 @@ export function WikiReader(props: WikiReaderProps) {
             )}
           </nav>
           <footer>
-            {pages.length} 篇文档 · {pages.filter((page) => page.verified).length}{' '}
-            篇已核验
+            {pages.length} 个目录项 · {reader.savedCount} 页已保存 ·{' '}
+            {reader.verifiedCount} 页已核验
+            {reader.planning && props.job && (
+              <p>{wikiTaskStages[props.job.status]} · 本轮尚未发布</p>
+            )}
           </footer>
         </aside>
       )}
@@ -226,7 +260,33 @@ export function WikiReader(props: WikiReaderProps) {
           </span>
         </div>
         <div className="reader-scroll">
-          {!page ? (
+          {!page && entry ? (
+            <section className="wiki-plan-preview">
+              <div className="article-breadcrumb">
+                {reader.outline?.title} / {entry.plan.title}
+              </div>
+              <div className="article-meta">
+                <span>{entry.status}</span>
+                <span>{reader.planning ? '本轮规划' : '已发布目录'}</span>
+              </div>
+              <h1>{entry.plan.title}</h1>
+              <p>{entry.plan.summary}</p>
+              <p className="notice compact" role="status">
+                {reader.planning
+                  ? `目录已规划完成，当前任务：${props.job ? wikiTaskStages[props.job.status] : '等待生成'}。本页状态：${entry.status}；本轮发布后即可阅读正文。`
+                  : '此目录项尚未生成正文。'}
+              </p>
+              <h2>本页规划</h2>
+              <ol>
+                {entry.plan.sections.map((title, index) => (
+                  <li key={index}>{title}</li>
+                ))}
+              </ol>
+              <button type="button" onClick={props.onManage}>
+                查看生成任务
+              </button>
+            </section>
+          ) : !page ? (
             <div className="wiki-empty">
               <WikiIcon name="book" size={40} />
               <h1>还没有 Wiki 文档</h1>
@@ -238,7 +298,7 @@ export function WikiReader(props: WikiReaderProps) {
           ) : (
             <>
               <div className="article-breadcrumb">
-                {props.manifest?.outline.title} / {page.plan.title}
+                {reader.outline?.title} / {page.plan.title}
               </div>
               {view === 'document' && (
                 <div className="article-layout">

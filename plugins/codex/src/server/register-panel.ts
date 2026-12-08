@@ -1,3 +1,4 @@
+import { pluginVersion } from '../version.ts';
 import { readFile } from 'node:fs/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types';
@@ -8,7 +9,7 @@ type RegisterPanelParams = {
   readonly readWorkspaces: () => Promise<CallToolResult>;
 };
 
-const resourceUri = 'ui://repo-atlas/workspaces-v1.html';
+const resourceUri = `ui://repo-atlas/workspaces-${pluginVersion}.html`;
 
 /** 注册左侧全局入口和已打包 UI；仅返回只读数据，不创建或修改工作区。 */
 export function registerPanel(params: RegisterPanelParams): void {

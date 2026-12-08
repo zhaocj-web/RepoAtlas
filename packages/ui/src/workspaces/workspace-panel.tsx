@@ -22,6 +22,9 @@ function WorkspaceItem(props: WorkspaceItemProps) {
   return (
     <li className="workspace">
       <div className="workspace-heading">
+        <span className="workspace-avatar" aria-hidden="true">
+          {props.workspace.name.slice(0, 1).toUpperCase()}
+        </span>
         <h2>{props.workspace.name}</h2>
         {props.workspace.isCurrent === true && <span className="badge">当前工作区</span>}
         <span className="root-count">{props.workspace.paths.length} 个根目录</span>
@@ -34,7 +37,11 @@ function WorkspaceItem(props: WorkspaceItemProps) {
             <li key={`${index}:${path}`}>
               <code>{path}</code>
               {props.onOpenWiki && (
-                <button type="button" onClick={() => props.onOpenWiki?.({ root: path })}>
+                <button
+                  className="workspace-open"
+                  type="button"
+                  onClick={() => props.onOpenWiki?.({ root: path })}
+                >
                   打开 Wiki
                 </button>
               )}
@@ -51,10 +58,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
   const result = props.state.status === 'ready' ? props.state.result : undefined;
   return (
     <main className="workspace-panel">
-      <header className="panel-heading">
-        <div>
-          <p className="eyebrow">RepoAtlas</p>
-          <h1>工作区</h1>
+      <header className="workspace-toolbar">
+        <div className="workspace-brand">
+          <strong>RepoAtlas</strong>
+          <span>项目知识库</span>
         </div>
         <button
           type="button"
@@ -64,52 +71,60 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
           刷新列表
         </button>
       </header>
-      <p className="intro">Codex 本机登记的项目与根目录，只读展示。</p>
-      <section aria-label="工作区列表" aria-busy={props.state.status === 'loading'}>
-        {props.state.status === 'loading' && (
-          <p role="status" className="notice">
-            正在读取工作区…
-          </p>
-        )}
-        {props.state.status === 'failed' && (
-          <p role="alert" className="notice">
-            {props.state.message}
-          </p>
-        )}
-        {result?.status === 'error' && (
-          <div role="alert" className="notice">
-            <h2>读取失败</h2>
-            <p>{result.message}</p>
-          </div>
-        )}
-        {result?.status === 'unsupported' && (
-          <div role="status" className="notice">
-            <h2>暂不支持当前数据源</h2>
-            <p>{result.message}</p>
-          </div>
-        )}
-        {result?.status === 'empty' && (
-          <p role="status" className="notice">
-            尚未登记工作区
-          </p>
-        )}
-        {result?.status === 'success' && (
-          <>
-            <p role="status" className="summary">
-              共 {result.workspaces.length} 个登记项目
+      <div className="workspace-content">
+        <header className="workspace-page-heading">
+          <h1>工作区</h1>
+          <p className="intro">选择一个本机项目，阅读或生成它的 Wiki。</p>
+        </header>
+        <section aria-label="工作区列表" aria-busy={props.state.status === 'loading'}>
+          {props.state.status === 'loading' && (
+            <p role="status" className="notice">
+              正在读取工作区…
             </p>
-            <ul className="workspaces">
-              {result.workspaces.map((workspace) => (
-                <WorkspaceItem
-                  key={workspace.id}
-                  workspace={workspace}
-                  onOpenWiki={props.onOpenWiki}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
+          )}
+          {props.state.status === 'failed' && (
+            <p role="alert" className="notice">
+              {props.state.message}
+            </p>
+          )}
+          {result?.status === 'error' && (
+            <div role="alert" className="notice">
+              <h2>读取失败</h2>
+              <p>{result.message}</p>
+            </div>
+          )}
+          {result?.status === 'unsupported' && (
+            <div role="status" className="notice">
+              <h2>暂不支持当前数据源</h2>
+              <p>{result.message}</p>
+            </div>
+          )}
+          {result?.status === 'empty' && (
+            <p role="status" className="notice">
+              尚未登记工作区
+            </p>
+          )}
+          {result?.status === 'success' && (
+            <>
+              <p role="status" className="summary">
+                共 {result.workspaces.length} 个登记项目
+              </p>
+              <ul className="workspaces">
+                {result.workspaces.map((workspace) => (
+                  <WorkspaceItem
+                    key={workspace.id}
+                    workspace={workspace}
+                    onOpenWiki={props.onOpenWiki}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+        <p className="workspace-footnote">
+          仅展示 Codex 已登记的本机工作区，保留项目的全部根目录。
+        </p>
+      </div>
     </main>
   );
 }

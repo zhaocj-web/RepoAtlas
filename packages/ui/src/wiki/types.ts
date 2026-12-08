@@ -17,6 +17,7 @@ export type RenderManagementParams = {
   readonly open: boolean;
   readonly title: string;
   readonly children: ReactNode;
+  readonly footer: ReactNode;
   readonly onClose: () => void;
 };
 

@@ -6,7 +6,7 @@ type WikiTaskProps = {
   readonly busy: boolean;
   readonly onAction: (params: { readonly action: WikiAction }) => void;
 };
-const stages: Readonly<Record<string, string>> = {
+export const wikiTaskStages: Readonly<Record<string, string>> = {
   queued: '等待开始',
   scan: '扫描源码',
   plan: '规划目录',
@@ -35,7 +35,7 @@ export function WikiTask(props: WikiTaskProps) {
           <p className="secondary">当前任务</p>
           <h2>
             <span className={`status-dot ${active ? 'is-active' : ''}`} />
-            {job ? stages[job.status] : '开始构建项目知识库'}
+            {job ? wikiTaskStages[job.status] : '开始构建项目知识库'}
           </h2>
         </div>
         <div className="actions">

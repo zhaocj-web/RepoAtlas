@@ -1,3 +1,4 @@
+import { pluginVersion } from '../version.ts';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
@@ -109,7 +110,7 @@ export class CodexModelClient {
         finish({ error: new Error('Codex 模型连接已断开。') }),
       );
       child.stdin.write(
-        `${JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'repo-atlas-wiki', version: '0.3.4' }, capabilities: { experimentalApi: true } } })}\n`,
+        `${JSON.stringify({ id: 1, method: 'initialize', params: { clientInfo: { name: 'repo-atlas-wiki', version: pluginVersion }, capabilities: { experimentalApi: true } } })}\n`,
       );
     });
   }

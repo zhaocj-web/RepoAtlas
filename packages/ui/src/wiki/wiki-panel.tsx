@@ -1,9 +1,9 @@
 import { useId, useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
-import { WikiSettingsForm } from './wiki-settings.tsx';
+import { WikiManagement } from './wiki-management.tsx';
 import { WikiReader } from './wiki-reader.tsx';
 import { WikiCards } from './wiki-cards.tsx';
-import { WikiTask } from './wiki-task.tsx';
+import { wikiTaskStages } from './wiki-task.tsx';
 import { WikiIcon } from './wiki-icon.tsx';
 export type { WikiAction, WikiPanelProps } from './types.ts';
 
@@ -14,10 +14,6 @@ export function WikiPanel(props: WikiPanelProps) {
   const managementId = useId();
   const [selected, setSelected] = useState('');
   const job = props.project.job;
-  const active = Boolean(
-    job &&
-    ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status),
-  );
   const name = props.project.root.split('/').filter(Boolean).at(-1) ?? '项目';
   const notices = (
     <>
@@ -66,15 +62,20 @@ export function WikiPanel(props: WikiPanelProps) {
             </button>
           ))}
         </nav>
+        <span className="project-status" data-status={job?.status ?? 'empty'}>
+          <span className="project-status-dot" aria-hidden="true" />
+          {job ? wikiTaskStages[job.status] : '尚未生成'}
+        </span>
         <button
           className="management-trigger"
           type="button"
+          aria-label={props.dirty ? '管理，有未保存的设置' : '管理'}
+          title="管理"
           aria-haspopup="dialog"
           aria-controls={managementId}
           onClick={() => setManageOpen(true)}
         >
           <WikiIcon name="settings" />
-          管理
           {props.dirty && (
             <>
               <span className="unsaved-dot" aria-hidden="true" />
@@ -87,6 +88,7 @@ export function WikiPanel(props: WikiPanelProps) {
       <div hidden={view !== 'read'} className="project-view">
         <WikiReader
           manifest={props.project.manifest}
+          job={props.project.job}
           selected={selected}
           onSelect={(params) => setSelected(params.id)}
           onSource={props.onSource}
@@ -109,80 +111,38 @@ export function WikiPanel(props: WikiPanelProps) {
         open: manageOpen,
         title: 'Wiki 管理',
         onClose: () => setManageOpen(false),
+        footer: (
+          <div className="management-save">
+            <p
+              className="management-feedback"
+              role={props.error ? 'alert' : 'status'}
+              data-error={Boolean(props.error)}
+            >
+              {props.error ||
+                props.message ||
+                (props.dirty ? '有未保存的修改，关闭后保留。' : '所有设置已保存。')}
+            </p>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={props.busy || !props.dirty}
+              onClick={() => props.onAction({ action: 'save' })}
+            >
+              {props.busy ? '处理中…' : '保存修改'}
+            </button>
+          </div>
+        ),
         children: (
-          <>
-            {notices}
-            <div className="wiki-management">
-              <WikiTask job={job} busy={props.busy} onAction={props.onAction} />
-              <WikiSettingsForm
-                settings={props.settings}
-                models={props.models}
-                disabled={props.busy}
-                dirty={props.dirty}
-                hookLastSeenAt={props.project.hookLastSeenAt}
-                onChange={props.onChange}
-                onSave={() => props.onAction({ action: 'save' })}
-                onRefreshModels={() => props.onAction({ action: 'refreshModels' })}
-              />
-              <div className="generation-actions">
-                <button
-                  className="primary-button"
-                  disabled={props.busy || active || props.dirty}
-                  onClick={() => props.onAction({ action: 'generate' })}
-                >
-                  {props.project.manifest ? '重新生成 Wiki' : '开始生成 Wiki'}
-                </button>
-                {props.project.manifest && (
-                  <>
-                    <button
-                      disabled={props.busy || active || props.dirty}
-                      onClick={() => props.onAction({ action: 'update' })}
-                    >
-                      增量更新
-                    </button>
-                    <button
-                      disabled={props.busy || active}
-                      onClick={() => props.onAction({ action: 'export' })}
-                    >
-                      导出 Markdown
-                    </button>
-                  </>
-                )}
-                <p className="secondary">
-                  源码只读。生成内容保存在插件数据目录，调用使用你的 Codex 额度。
-                </p>
-              </div>
-              <details className="cleanup">
-                <summary>本地数据</summary>
-                <p className="secondary">
-                  仅清理超过 {props.project.settings.olderThanDays} 天的历史数据，至少保留{' '}
-                  {props.project.settings.keepJobs} 个任务和{' '}
-                  {props.project.settings.keepRevisions}{' '}
-                  个版本；当前版本和项目文件始终保留。
-                </p>
-                <button
-                  disabled={props.busy || active}
-                  onClick={() => props.onAction({ action: 'cleanupPreview' })}
-                >
-                  检查可清理数据
-                </button>
-                {props.cleanup && (
-                  <div className="cleanup-preview" role="status">
-                    <span>
-                      {props.cleanup.count} 个历史文件 ·{' '}
-                      {Math.ceil(props.cleanup.bytes / 1024)} KiB
-                    </span>
-                    <button
-                      disabled={props.busy || props.cleanup.count === 0}
-                      onClick={() => props.onAction({ action: 'cleanup' })}
-                    >
-                      确认清理这些文件
-                    </button>
-                  </div>
-                )}
-              </details>
-            </div>
-          </>
+          <WikiManagement
+            project={props.project}
+            settings={props.settings}
+            models={props.models}
+            busy={props.busy}
+            dirty={props.dirty}
+            cleanup={props.cleanup}
+            onAction={props.onAction}
+            onChange={props.onChange}
+          />
         ),
       })}
     </section>

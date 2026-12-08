@@ -14,8 +14,8 @@ const paths = {
 export function WikiIcon(props: WikiIconProps) {
   return (
     <svg
-      width={props.size ?? 18}
-      height={props.size ?? 18}
+      width={props.size ?? 16}
+      height={props.size ?? 16}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

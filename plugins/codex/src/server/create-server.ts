@@ -1,3 +1,4 @@
+import { pluginVersion } from '../version.ts';
 import { isAbsolute } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -24,7 +25,7 @@ type ListWorkspacesParams = z.infer<typeof listWorkspacesInput>;
 
 /** 创建工作区读取和 Wiki MCP 服务，数据库位置由启动配置固定。 */
 export function createServer(params: CreateServerParams): McpServer {
-  const server = new McpServer({ name: 'repo-atlas-codex', version: '0.3.4' });
+  const server = new McpServer({ name: 'repo-atlas-codex', version: pluginVersion });
   const databasePath = params.databasePath;
 
   /** 将读取状态同时提供为结构化数据和文本，不将失败伪装为成功空列表。 */

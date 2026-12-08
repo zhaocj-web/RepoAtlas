@@ -7,6 +7,7 @@ export type ModalProps = {
   readonly open: boolean;
   readonly title: string;
   readonly children: ReactNode;
+  readonly footer?: ReactNode;
   readonly onClose: () => void;
 };
 
@@ -40,11 +41,29 @@ export function Modal(props: ModalProps) {
       <div className="atlas-modal-layout">
         <header className="atlas-modal-header">
           <h2 id={titleId}>{props.title}</h2>
-          <button type="button" onClick={props.onClose} aria-label="关闭弹窗">
-            关闭
+          <button
+            className="modal-close"
+            type="button"
+            onClick={props.onClose}
+            aria-label="关闭弹窗"
+            title="关闭"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
           </button>
         </header>
         <div className="atlas-modal-body">{props.children}</div>
+        {props.footer && <footer className="atlas-modal-footer">{props.footer}</footer>}
       </div>
     </dialog>
   );
