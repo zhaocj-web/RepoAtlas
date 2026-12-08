@@ -1,0 +1,12 @@
+{
+  "name": "repo-atlas-local",
+  "interface": { "displayName": "RepoAtlas 本地插件" },
+  "plugins": [
+    {
+      "name": "repo-atlas-codex",
+      "source": { "source": "local", "path": "./plugins/codex" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

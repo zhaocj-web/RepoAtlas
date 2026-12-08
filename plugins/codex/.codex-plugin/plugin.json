@@ -1,0 +1,11 @@
+{
+  "name": "repo-atlas-codex",
+  "version": "0.1.0",
+  "description": "读取本机 Codex 已登记的工作区及关联根目录。",
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "RepoAtlas · Codex",
+    "shortDescription": "读取 Codex 本地工作区"
+  }
+}
