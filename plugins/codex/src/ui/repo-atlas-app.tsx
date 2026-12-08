@@ -43,6 +43,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   const [cleanup, setCleanup] = useState<z.infer<typeof cleanupSchema> | null>(null);
   const activeRoot = useRef(root);
   const actionPending = useRef(false);
+  const actionRevision = useRef(0);
   useEffect(() => {
     activeRoot.current = root;
   }, [root]);
@@ -74,13 +75,16 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     async function load(params: { readonly initial: boolean }): Promise<void> {
       if (polling || actionPending.current) return;
       polling = true;
+      const revision = actionRevision.current;
       try {
         const result = z
           .object({ project: projectSchema })
           .parse(await call({ name: 'wiki_status', args: { root } }));
-        if (disposed) return;
+        if (disposed || actionRevision.current !== revision) return;
         setProject(result.project);
-        if (params.initial) setSettings(result.project.settings);
+        setSettings((current) =>
+          params.initial ? result.project.settings : (current ?? result.project.settings),
+        );
       } catch (error) {
         if (!disposed) {
           setError(error instanceof Error ? error.message : '读取 Wiki 失败。');
@@ -129,6 +133,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     setSettings(params.settings);
     if (!params.immediate) return;
     actionPending.current = true;
+    actionRevision.current += 1;
     setBusy(true);
     setError(null);
     void save(params)
@@ -145,6 +150,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   async function action(params: ActionParams): Promise<void> {
     if (!settings || actionPending.current) return;
     actionPending.current = true;
+    actionRevision.current += 1;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -224,6 +230,8 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
         onRefresh={props.onRefresh}
         onOpenWiki={(params) => {
           activeRoot.current = params.root;
+          setProject(null);
+          setSettings(null);
           setRoot(params.root);
         }}
       />

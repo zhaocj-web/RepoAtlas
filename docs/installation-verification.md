@@ -52,6 +52,22 @@
 空数据、数据源不支持和错误场景尚未通过安装后的真实宿主操作验收。
 不为制造这些场景修改用户数据库或工作区。
 
+## Codex Wiki（2026-12-08）
+
+- 安装方式：Node.js 24+ 下执行 `pnpm install:codex`，安装到本机 `repo-atlas-local` 市场缓存。最终安装版本为 `0.3.1`；共享逻辑、React、Markdown/Mermaid 和 Hook 均随包分发。
+- 静态检查：最终代码的 `pnpm check` 通过，仅证明类型、ESLint、Prettier 和构建通过。
+- 宿主加载：真实 Codex App Server 发现已安装的 Wiki 工具；重新加载后，当前聊天也实际获得并调用 `wiki_status`、`wiki_settings`、`wiki_source`、`wiki_cleanup`。没有直接启动仓库源码代替插件验收。
+- 页面资源：宿主 `mcpServer/resource/read` 成功读取 `ui://repo-atlas/workspaces-v1.html`，MIME 为 `text/html;profile=mcp-app`，HTML 大小 6,572,514 字节，包含根节点和全屏声明。这不等同于页面交互验收。
+- 工作区与权限：`list_workspaces` 返回 6 个登记项目并保留全部根目录；`wiki_status` 对 RepoAtlas 根目录返回真实配置，对未登记 `/tmp` 返回错误。
+- 模型：`wiki_models` 实际返回 8 个 Codex / OpenAI 模型及思考强度，默认模型为 `gpt-6.2-sol`。未读取或导入其他 Agent 的凭证和配置。
+- 生成操作：通过宿主调用已安装插件，对真实 RepoAtlas 根目录暂设最多 1 页、单路生成，保持自动导出和自动更新关闭。已实际经过规划、写作、独立核验、修订、卡片核验并发布一页 Wiki；首轮结果为 `partial`，正文存在材料依据和引用问题，页面未被标记为已核验，也不参与自动引用。
+- 恢复操作：在 `0.3.1` 对上述检查点调用恢复、暂停，实际返回 `paused`；再次恢复后进入 `pages`。恢复沿用生成时的源码快照与任务配置。
+- 引用读取：当前聊天实际调用 `wiki_source`，成功返回已发布 `README.md:L1-L19` 的 19 行源码快照。
+- 清理保护：生成期间调用清理预览，实际返回“生成过程中不能清理版本”，没有执行删除。
+- 临时项目配置已恢复为最多 32 页、协作生成；自动更新、自动导出仍关闭。验证没有创建、删除或修改工作区登记，也没有创建项目 `.repo-atlas` 导出目录。
+- 待验收：页面按钮、窄屏/主题、Mermaid 实际渲染；Hook 宿主信任及真实消息自动引用；真实新提交的自动更新；导出与人工修改冲突；历史文件清理。没有为验证这些场景制造工作区变更或绕过 Hook 信任。
+- 界面步骤：重新加载 Codex → 左侧 RepoAtlas → 根目录旁“打开 Wiki”，检查配置和进度；自动引用需要在 Codex 设置 → Hooks 审阅 RepoAtlas。当前工具无法控制 Codex 原生导航，MCP Apps 可操作页面列表为空，尚未收到新 Wiki 页面的用户确认。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

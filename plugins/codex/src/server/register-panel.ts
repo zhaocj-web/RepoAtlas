@@ -37,7 +37,8 @@ export function registerPanel(params: RegisterPanelParams): void {
     'open_workspaces',
     {
       title: 'RepoAtlas',
-      description: '从左侧导航打开 RepoAtlas，只读展示本机 Codex 登记的工作区。',
+      description:
+        '从左侧导航打开 RepoAtlas，展示 Codex 工作区，并配置、生成和阅读项目 Wiki。',
       inputSchema: {},
       annotations: {
         readOnlyHint: true,
