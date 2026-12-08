@@ -30,7 +30,7 @@ type DirectoryProps = {
   readonly depth: number;
 };
 
-/** 解析已有正文的行号引用，供来源列表和文档跳转共同使用。 */
+/** 提取正文中不重复的行号引用，供工具栏统计。 */
 function citations(params: ContentParams) {
   const entries = [
     ...params.content.matchAll(/([\w./@+\-\u4e00-\u9fff]+):L(\d+)(?:-L?(\d+))?/g),
@@ -144,11 +144,11 @@ function PageDirectory(props: DirectoryProps) {
   );
 }
 
-/** 阅读布局包含常驻目录、文档/Markdown/来源切换，以及文内目录。 */
+/** 阅读布局包含常驻目录、文档和 Markdown 切换，以及文内目录。 */
 export function WikiReader(props: WikiReaderProps) {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'read' | 'cards'>('read');
-  const [view, setView] = useState<'document' | 'markdown' | 'sources'>('document');
+  const [view, setView] = useState<'document' | 'markdown'>('document');
   const reader = createReaderState({
     manifest: props.manifest,
     job: props.job,
@@ -251,36 +251,24 @@ export function WikiReader(props: WikiReaderProps) {
             <span className="toolbar-meta">
               {page ? `${references.length} 处来源` : ''}
             </span>
-            <nav className="reader-view-controls" aria-label="阅读方式">
-              <div className="atlas-view-switch">
-                <button
-                  type="button"
-                  aria-label="文档"
-                  title="文档"
-                  aria-pressed={view === 'document'}
-                  onClick={() => setView('document')}
-                >
-                  <AtlasIcon name="eye" size={12} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Markdown"
-                  title="Markdown"
-                  aria-pressed={view === 'markdown'}
-                  onClick={() => setView('markdown')}
-                >
-                  <AtlasIcon name="code" size={12} />
-                </button>
-              </div>
+            <nav className="reader-view-controls atlas-view-switch" aria-label="阅读方式">
               <button
-                className="reader-source-button"
                 type="button"
-                aria-label="来源"
-                title="来源"
-                aria-pressed={view === 'sources'}
-                onClick={() => setView('sources')}
+                aria-label="文档"
+                title="文档"
+                aria-pressed={view === 'document'}
+                onClick={() => setView('document')}
               >
-                <AtlasIcon name="menu" size={12} />
+                <AtlasIcon name="eye" size={12} />
+              </button>
+              <button
+                type="button"
+                aria-label="Markdown"
+                title="Markdown"
+                aria-pressed={view === 'markdown'}
+                onClick={() => setView('markdown')}
+              >
+                <AtlasIcon name="code" size={12} />
               </button>
             </nav>
           </div>
@@ -409,26 +397,6 @@ export function WikiReader(props: WikiReaderProps) {
                 </div>
               )}
               {view === 'markdown' && <pre className="raw-markdown">{page.content}</pre>}
-              {view === 'sources' && (
-                <section className="page-sources">
-                  <h1>来源</h1>
-                  <p className="secondary">以下引用来自生成时读取的源码快照。</p>
-                  {references.map((source, index) => (
-                    <button
-                      key={index}
-                      className="source-row"
-                      onClick={() => openSource(source)}
-                    >
-                      <AtlasIcon name="file" />
-                      <span>{source.path}</span>
-                      <code>
-                        L{source.startLine}–L{source.endLine}
-                      </code>
-                    </button>
-                  ))}
-                  {references.length === 0 && <p>本页没有可解析的行号引用。</p>}
-                </section>
-              )}
             </>
           )}
         </div>

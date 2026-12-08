@@ -302,6 +302,12 @@
 - `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.37`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.37.html`，HTML 为 6,606,410 字节。
 - 宿主界面实际渲染尺寸尚待确认。
 
+### 0.3.38 移除阅读工具栏的来源按钮
+
+- 阅读工具栏只提供文档和 Markdown 两种格式。可点击正文行号引用和知识卡片证据查看源码快照。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.38`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.38.html`，HTML 为 6,604,692 字节。
+- 宿主界面的工具栏显示和正文引用点击尚待确认。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

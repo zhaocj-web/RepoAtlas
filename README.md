@@ -150,4 +150,4 @@ Wiki 内容规范、读者路线、生成阶段和配置语义参考 [dsh-repowi
 
 共享纯逻辑位于 `packages/wiki`，共享界面位于 `packages/ui/src/wiki`，Codex I/O、模型调用、任务和 Hook 位于 `plugins/codex/src/wiki`。
 
-界面参考 dsh-repowiki 的阅读布局：顶部「Wiki / 知识卡片 / 管理」，Wiki 内提供可收起目录、搜索、阅读路线以及「文档 / Markdown / 来源」切换；管理页集中展示任务状态和横向生成设置。Codex 适配层与 DSH 保持独立。
+界面参考 dsh-repowiki 的阅读布局：顶部「Wiki / 知识卡片 / 管理」，Wiki 内提供可收起目录、搜索、阅读路线以及「文档 / Markdown」切换；正文中的行号引用可打开源码快照。管理页集中展示任务状态和横向生成设置。Codex 适配层与 DSH 保持独立。
