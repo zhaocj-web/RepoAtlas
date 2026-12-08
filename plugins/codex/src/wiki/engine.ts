@@ -126,13 +126,21 @@ export class WikiEngine {
       const writer = resolveModel({ selection: settings.roles.writer ?? settings.model, models });
       const verifier = resolveModel({ selection: settings.roles.verifier ?? settings.model, models });
       this.update({ ...params, job: { status: 'scan', message: '读取源码快照。' } });
-      const snapshot = initial.snapshot ?? await scanRepository({ root: params.root, exclude: settings.exclude, signal });
+      let snapshot = initial.snapshot ?? await scanRepository({ root: params.root, exclude: settings.exclude, signal });
       if (!snapshot.sources.length) throw new Error('排除规则生效后没有可读取的源码材料。');
       this.update({ ...params, job: { snapshot, attemptedHead: snapshot.head, status: 'plan', message: '规划目录与阅读路线。' } });
       const previous = this.options.store.read(params).manifest;
       const outline = initial.outline ?? await this.request({ schema: outlineSchema, prompt: planPrompt({ settings, snapshot, previous: initial.mode === 'update' ? previous?.outline ?? null : null }), model: planner, timeoutMs: settings.plannerAttemptTimeoutMs, signal });
       validateOutline({ outline, settings, snapshot });
-      this.update({ ...params, job: { outline, status: 'pages', message: '逐页写作、卡片生成与独立核验。' } });
+      if (!initial.outline) {
+        const frozen = [...snapshot.sources];
+        for (const plan of outline.pages) {
+          const sources = await readSources({ root: params.root, paths: plan.relatedPaths.filter((path) => !frozen.some((source) => source.path === path)), signal });
+          frozen.push(...sources);
+        }
+        snapshot = { ...snapshot, sources: frozen, fingerprint: digest({ text: JSON.stringify(frozen.map((source) => [source.path,source.hash])) }) };
+      }
+      this.update({ ...params, job: { outline, snapshot, status: 'pages', message: '逐页写作、卡片生成与独立核验。' } });
       const pending = outline.pages.filter((plan) => !initial.pages.some((page) => page.plan.id === plan.id && page.verified));
       let position = 0;
       const failures: string[] = [];
@@ -144,7 +152,7 @@ export class WikiEngine {
           if (!plan) break;
           this.options.store.change({ ...params, change: (state) => ({ ...state, job: state.job ? { ...state.job, currentPages: [...state.job.currentPages,plan.title] } : null }) });
           try {
-            const pageSources = await readSources({ root: params.root, paths: plan.relatedPaths, signal });
+            const pageSources = snapshot.sources.filter((source) => plan.relatedPaths.includes(source.path));
             const pageSnapshot = { ...snapshot, sources: pageSources };
             const old = initial.mode === 'update' && previous?.settings.language === settings.language ? previous.pages.find((page) => page.plan.id === plan.id && JSON.stringify(page.plan) === JSON.stringify(plan)) : undefined;
             const unchanged = old?.verified && pageSources.every((source) => previous?.snapshot.sources.some((item) => item.path === source.path && item.hash === source.hash)) && pageSources.length === plan.relatedPaths.length;
@@ -155,11 +163,13 @@ export class WikiEngine {
               const sources = [...(state.job.snapshot?.sources ?? []).filter((source) => !pageSources.some((item) => item.path === source.path)),...pageSources];
               return { ...state, job: { ...state.job, updatedAt: new Date().toISOString(), pages: [...state.job.pages.filter((item) => item.plan.id !== page.plan.id),page], snapshot: { ...snapshot, sources } } };
             } });
-          } catch (error) { if (signal.aborted) throw error; failures.push(`${plan.title}：${error instanceof Error ? error.message : '生成失败'}`); }
+          } catch (error) { if (signal.aborted) throw error; if (error instanceof Error && /登录、权限或配额/.test(error.message)) { local.abort(); throw error; } failures.push(`${plan.title}：${error instanceof Error ? error.message : '生成失败'}`); }
           finally { this.options.store.change({ ...params, change: (state) => ({ ...state, job: state.job ? { ...state.job, currentPages: state.job.currentPages.filter((title) => title !== plan.title) } : null }) }); }
         }
       };
-      await Promise.all(Array.from({ length: settings.collaboration === 'single' ? 1 : settings.concurrency },worker));
+      const results = await Promise.allSettled(Array.from({ length: settings.collaboration === 'single' ? 1 : settings.concurrency },worker));
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure?.status === 'rejected') throw failure.reason;
       signal.throwIfAborted();
       const job = this.options.store.read(params).job;
       if (!job?.snapshot || !job.outline) throw new Error('缺少生成检查点。');

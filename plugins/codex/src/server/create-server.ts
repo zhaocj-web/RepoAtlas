@@ -3,9 +3,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { readCodexWorkspaces } from '../workspaces/read-workspaces.ts';
 import { registerPanel } from './register-panel.ts';
+import { registerWiki } from '../wiki/register-wiki.ts';
 
 export type CreateServerParams = {
   readonly databasePath: string;
+  readonly directory: string;
+  readonly executable: string;
 };
 
 const listWorkspacesInput = z.object({
@@ -20,7 +23,7 @@ type ListWorkspacesParams = z.infer<typeof listWorkspacesInput>;
 
 /** 创建只提供工作区读取的 MCP 服务，数据库位置由启动配置固定。 */
 export function createServer(params: CreateServerParams): McpServer {
-  const server = new McpServer({ name: 'repo-atlas-codex', version: '0.2.0' });
+  const server = new McpServer({ name: 'repo-atlas-codex', version: '0.3.0' });
   const databasePath = params.databasePath;
 
   /** 将读取状态同时提供为结构化数据和文本，不将失败伪装为成功空列表。 */
@@ -57,5 +60,7 @@ export function createServer(params: CreateServerParams): McpServer {
   );
 
   registerPanel({ server, readWorkspaces: () => listWorkspaces({}) });
+  const engine = registerWiki({ server, databasePath, directory: params.directory, executable: params.executable });
+  server.server.onclose = () => engine.stop();
   return server;
 }
