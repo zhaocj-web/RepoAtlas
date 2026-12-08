@@ -33,7 +33,7 @@ async function mount(): Promise<void> {
   const container = document.getElementById('root');
   if (!container) throw new Error('Missing application root.');
   const root = createRoot(container);
-  const app = new App({ name: 'RepoAtlas', version: '0.3.2' }, {}, { autoResize: false });
+  const app = new App({ name: 'RepoAtlas', version: '0.3.4' }, {}, { autoResize: false });
   let connected = false;
   let reading = false;
   let state: WorkspacePanelState = { status: 'loading' };

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Modal } from './components/modal/modal.tsx';
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
 import { projectSchema, modelSchema, settingsSchema } from '@repo-atlas/wiki';
@@ -256,6 +257,16 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
       ) : (
         <WikiPanel
           key={root}
+          renderManagement={(params) => (
+            <Modal
+              id={params.id}
+              open={params.open}
+              title={params.title}
+              onClose={params.onClose}
+            >
+              {params.children}
+            </Modal>
+          )}
           onBack={() => {
             activeRoot.current = '';
             setRoot('');

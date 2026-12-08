@@ -76,6 +76,20 @@
 - Codex 页面实际点击、布局和主题仍待在重新加载后的宿主中验收。原生 DeepSeek 页面仅用于对照设计，不算 Codex 界面验收；没有创建模拟宿主或浏览器测试夹具。
 - 验收过程中的暂停操作误影响了后来启动的 32 页任务；已对同一任务调用恢复，保留原配置、目录和已保存页面。后续不为界面验收再次暂停它。任务尚在执行时，重新加载宿主可能中断生成，应待任务结束再重新加载界面。
 
+### 0.3.3 管理弹窗
+
+- 管理入口改为打开公共 `Modal`，组件位于 `packages/ui/src/modal/modal.tsx`，从包主入口导出。阅读页与卡片页的管理入口复用同一弹窗。
+- 使用原生 `dialog.showModal()` 提供模态焦点管理，支持关闭按钮和 Esc；关闭保持编辑状态，不调用暂停或取消任务。弹窗内显示操作反馈，长配置独立滚动。
+- `pnpm check` 通过；`pnpm install:codex` 成功安装 `0.3.3`。真实 Codex App Server 返回服务版本 `0.3.3`、`toolsError: null`，读取页面资源成功，HTML 大小为 6,596,649 字节。
+- 未重新加载正在使用的 Codex 页面，也未操作生成任务。当前环境不能控制 Codex 原生页面，实际弹窗点击、Esc、焦点返回、窄屏滚动和设置保存交互仍待安装后的宿主验收；静态检查与资源读取不替代此项验收。
+- 操作步骤：生成任务结束后重新加载 Codex → RepoAtlas → 打开 Wiki → 点击管理；修改一个非即时保存字段，关闭后重新打开确认草稿保留，再恢复原值；用 Tab 和 Esc 检查焦点限制与返回，缩窄窗口检查滚动。
+
+### 0.3.4 弹窗归属调整
+
+- 弹窗组件和样式迁至 `plugins/codex/src/ui/components/modal/`，供 Codex 插件内部复用；公共 UI 不再导出或直接依赖 Modal，通过 `renderManagement` 将管理内容交给插件承载。DSH 当前没有 UI，无需添加空弹窗实现。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.4`。真实 Codex App Server 加载服务版本 `0.3.4`，`toolsError: null`；页面资源读取成功，HTML 大小为 6,596,805 字节。
+- 此次只调整组件归属，仍使用插件页面内的原生 dialog；宿主级全局弹窗能力尚未验证，未声称支持。Codex 页面点击、关闭与焦点交互仍待实际操作验收。未重启用户宿主或控制生成任务。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

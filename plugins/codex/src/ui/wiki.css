@@ -115,6 +115,13 @@
   margin-left: 6px;
   flex-shrink: 0;
 }
+.wiki-panel .management-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  background: transparent;
+}
 .project-view {
   flex: 1;
   min-height: 0;
@@ -882,6 +889,7 @@
     padding-top: 6px;
   }
   .project-tabs {
+    order: 1;
     flex-basis: 100%;
   }
   .wiki-workspace {

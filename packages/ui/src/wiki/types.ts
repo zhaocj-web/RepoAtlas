@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { WikiProject, WikiSettings, WikiModel } from '@repo-atlas/wiki';
 export type WikiAction =
   | 'save'
@@ -10,7 +11,17 @@ export type WikiAction =
   | 'refreshModels'
   | 'cleanupPreview'
   | 'cleanup';
+/** 公共管理内容交给对应插件承载，不依赖具体弹窗实现。 */
+export type RenderManagementParams = {
+  readonly id: string;
+  readonly open: boolean;
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly onClose: () => void;
+};
+
 export type WikiPanelProps = {
+  readonly renderManagement: (params: RenderManagementParams) => ReactNode;
   readonly onBack: () => void;
   readonly project: WikiProject;
   readonly settings: WikiSettings;
