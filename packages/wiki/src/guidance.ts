@@ -1,5 +1,6 @@
 /** Adapted from dsh-repowiki v0.7.21 (MIT). See THIRD_PARTY_NOTICES.md. */
-export const mermaidGuidance = '不要虚构。支持 flowchart、sequenceDiagram、stateDiagram-v2 等有效图类型。仅在图能解释关系、状态或交互时使用有效 Mermaid 围栏，不设数量配额。简单构建顺序用步骤和产物表，只有交互次序或并发值得解释时使用时序图。标签简短，用业务/概念语言命名节点，每图解释一个问题；图前说明问题、图后解释关键关系。不要重复 Host 自动生成的代码结构图。'
+export const mermaidGuidance =
+  '不要虚构。支持 flowchart、sequenceDiagram、stateDiagram-v2 等有效图类型。仅在图能解释关系、状态或交互时使用有效 Mermaid 围栏，不设数量配额。简单构建顺序用步骤和产物表，只有交互次序或并发值得解释时使用时序图。标签简短，用业务/概念语言命名节点，每图解释一个问题；图前说明问题、图后解释关键关系。不要重复 Host 自动生成的代码结构图。';
 
 /** 人话表达契约：确保文档先讲意图、机制与效果，而不是把代码逐行翻译成中文。 */
 export const plainLanguageGuidance = [
@@ -13,7 +14,7 @@ export const plainLanguageGuidance = [
   '  - 架构与流程页：按「阶段目标 → 关键决策与边界 → 对应模块入口」展开，先讲为什么这样设计，再点出关键入口。',
   '  - 模块/接口/数据/配置页：每节先用 1-2 句人话说明它管什么、什么时候需要关注或修改，再用表格或短代码块呈现契约。',
   '- 引用不打断阅读：行号引用 `path:Lx-Ly` 统一放在句末或段末，不要插在主语和谓语之间，也不要一句话里堆叠多个文件行号。',
-].join('\n')
+].join('\n');
 
 /** 页面可读性契约：同时约束结构与上限，避免正文越写越长。 */
 export const readabilityGuidance = [
@@ -27,8 +28,7 @@ export const readabilityGuidance = [
   '- 小节数量：二级标题不超过 12 个；超出说明该拆页。',
   '- 引用纪律：正文行号引用只标注关键结论并置于句末或段末，保持克制（每千字约 3-6 处即可，已有引用均可直接点开源码）；不要在页尾再次抄一遍正文的全部引用。',
   '- 表格：只用于多项对照，正文表格不超过 20 行；有对照价值的短表可以保留。',
-].join('\n')
-
+].join('\n');
 
 export const unifiedPlanningGuidance = [
   '先理解项目用途、能力、主流程与约束，再按 Qoder 风格的读者旅程规划一套共享 Wiki 目录。',
@@ -37,5 +37,4 @@ export const unifiedPlanningGuidance = [
   '父节点优先设为可阅读的轻量分类导览页（kind:"page"，包含本类总述与子页导航），而不是不可点击的空壳 group；不要把所有技术模块平铺塞进单个「架构与实现」大筐里，单父节点下子页超过 5 个时应按子系统做三级分层。最多三层（顶层大类 → 子系统/专题 → 细分页）。',
   '同一问题只设一个主要解释页面。每页提供 readerQuestion、scope、relatedPageIds（存在的正文页 ID），标题短且用业务/职责语言。',
   '提交 readingPaths: {user, developer, maintainer}，分别按使用项目、接手开发、深入维护的学习顺序排列正文页 ID；可以跨路线复用页面，无内容时空数组，不能引用分组或重复 ID。user 路线只选概览、快速上手、使用指南、配置、权限隐私与排错页，不包含内部架构实现与类型契约。',
-].join('\n')
-
+].join('\n');

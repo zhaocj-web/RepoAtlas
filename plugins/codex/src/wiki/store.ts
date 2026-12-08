@@ -21,13 +21,26 @@ export class WikiStore {
     mkdirSync(params.directory, { recursive: true, mode: 0o700 });
     this.directory = params.directory;
     this.database = new DatabaseSync(join(params.directory, 'wiki.sqlite'));
-    this.database.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS wiki_projects (root TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS wiki_leases (root TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL)');
+    this.database.exec(
+      'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS wiki_projects (root TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS wiki_leases (root TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL)',
+    );
   }
 
   /** 缺失项目返回默认配置；损坏数据直接报错。 */
   read(params: RootParams): WikiProject {
-    const row = this.database.prepare('SELECT data FROM wiki_projects WHERE root = ?').get(params.root);
-    if (!row) return { root: params.root, settings: settingsSchema.parse({}), job: null, manifest: null, blockedHead: null, autoUpdateNotice: null, hookLastSeenAt: null };
+    const row = this.database
+      .prepare('SELECT data FROM wiki_projects WHERE root = ?')
+      .get(params.root);
+    if (!row)
+      return {
+        root: params.root,
+        settings: settingsSchema.parse({}),
+        job: null,
+        manifest: null,
+        blockedHead: null,
+        autoUpdateNotice: null,
+        hookLastSeenAt: null,
+      };
     if (typeof row.data !== 'string') throw new Error('Wiki 数据格式错误。');
     return projectSchema.parse(JSON.parse(row.data));
   }
@@ -37,38 +50,64 @@ export class WikiStore {
     this.database.exec('BEGIN IMMEDIATE');
     try {
       const state = projectSchema.parse(params.change(this.read(params)));
-      this.database.prepare('INSERT INTO wiki_projects(root,data) VALUES(?,?) ON CONFLICT(root) DO UPDATE SET data=excluded.data').run(params.root, JSON.stringify(state));
+      this.database
+        .prepare(
+          'INSERT INTO wiki_projects(root,data) VALUES(?,?) ON CONFLICT(root) DO UPDATE SET data=excluded.data',
+        )
+        .run(params.root, JSON.stringify(state));
       this.database.exec('COMMIT');
       return state;
-    } catch (error) { this.database.exec('ROLLBACK'); throw error; }
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /** 只枚举插件已配置项目，不扫描电脑目录。 */
   list(): readonly WikiProject[] {
-    return this.database.prepare('SELECT data FROM wiki_projects').all().map((row) => {
-      if (typeof row.data !== 'string') throw new Error('Wiki 数据格式错误。');
-      return projectSchema.parse(JSON.parse(row.data));
-    });
+    return this.database
+      .prepare('SELECT data FROM wiki_projects')
+      .all()
+      .map((row) => {
+        if (typeof row.data !== 'string') throw new Error('Wiki 数据格式错误。');
+        return projectSchema.parse(JSON.parse(row.data));
+      });
   }
 
   /** 租约原子抢占，防止多个宿主连接重复生成同一个项目。 */
   acquire(params: RootParams): boolean {
-    const result = this.database.prepare('INSERT INTO wiki_leases(root,owner,expires) VALUES(?,?,?) ON CONFLICT(root) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE wiki_leases.expires < ?').run(params.root, this.owner, Date.now() + 60000, Date.now());
+    const result = this.database
+      .prepare(
+        'INSERT INTO wiki_leases(root,owner,expires) VALUES(?,?,?) ON CONFLICT(root) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE wiki_leases.expires < ?',
+      )
+      .run(params.root, this.owner, Date.now() + 60000, Date.now());
     return Number(result.changes) === 1;
   }
 
   /** 延长当前进程的租约；失去所有权时不覆盖新实例。 */
   heartbeat(params: RootParams): boolean {
-    return Number(this.database.prepare('UPDATE wiki_leases SET expires=? WHERE root=? AND owner=?').run(Date.now() + 60000, params.root, this.owner).changes) === 1;
+    return (
+      Number(
+        this.database
+          .prepare('UPDATE wiki_leases SET expires=? WHERE root=? AND owner=?')
+          .run(Date.now() + 60000, params.root, this.owner).changes,
+      ) === 1
+    );
   }
 
   /** 判断任务是否仍由活跃实例持有。 */
   active(params: RootParams): boolean {
-    return Boolean(this.database.prepare('SELECT root FROM wiki_leases WHERE root=? AND expires>?').get(params.root, Date.now()));
+    return Boolean(
+      this.database
+        .prepare('SELECT root FROM wiki_leases WHERE root=? AND expires>?')
+        .get(params.root, Date.now()),
+    );
   }
 
   /** 只释放调用者自己的租约。 */
   release(params: LeaseParams): void {
-    this.database.prepare('DELETE FROM wiki_leases WHERE root=? AND owner=?').run(params.root, params.owner);
+    this.database
+      .prepare('DELETE FROM wiki_leases WHERE root=? AND owner=?')
+      .run(params.root, params.owner);
   }
 }

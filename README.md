@@ -1,7 +1,7 @@
 # RepoAtlas
 
 当前实现 Codex 与 DeepSeek Harness（DSH）的本机工作区读取。各端独立打包。
-Codex 提供左侧导航中的 RepoAtlas 入口和 React 只读工作区列表；DSH 当前提供原生读取工具。
+Codex 提供左侧 RepoAtlas 入口、只读工作区列表，以及项目 Wiki 配置、生成、阅读和自动引用；DSH 当前只提供原生读取工具。
 
 DeepSeek 原生插件的安装、接口范围和兼容说明见 [DeepSeek 插件说明](./plugins/deepseek/README.md)。
 下文的 MCP 与数据库说明仅适用于 Codex。
@@ -40,7 +40,7 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 ## 使用插件
 
 1. 使用 Node.js 24+ 执行 `pnpm install:codex`，构建并通过 Codex CLI 安装插件。
-2. 安装命令生成 `plugins/codex/dist/plugin/`，在该本机安装副本中将插件进程的 `PATH` 设为当前 Node 所在目录。启动命令仍为 `node`，不影响宿主或其他插件的环境。
+2. 安装命令生成 `plugins/codex/dist/plugin/`，在该本机安装副本中将当前 Node 所在目录放到插件进程 `PATH` 前端。启动命令仍为 `node`，不影响宿主或其他插件的环境。
 3. 重新加载 Codex 插件，在左侧导航中打开 **RepoAtlas**，查看工作区及全部根目录，点击“刷新列表”重新读取。
 4. 也可以在聊天中调用 `list_workspaces`。`open_workspaces` 是供宿主导航使用的 UI 入口，两个工具都没有写入能力。
 
@@ -57,7 +57,7 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 不要让宿主调用到 PATH 中较旧的 Node.js。
 
 构建产物包含共享核心与 MCP 依赖。复制插件进行本地分发时只需保留
-`plugin.json`、`mcp.json`、`.codex-plugin/`、`.mcp.json` 和 `dist/`；
+`plugin.json`、`mcp.json`、`.codex-plugin/`、`.mcp.json`、`hooks/`、`THIRD_PARTY_NOTICES.md` 和 `dist/`；
 运行时不需要本仓库、pnpm 或 node_modules。兼容声明用于旧版 Codex，不代表支持 Claude。
 
 ## 数据与范围
@@ -66,7 +66,7 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 - 可以通过启动环境变量 `REPO_ATLAS_CODEX_STATE_DB` 显式指定数据库的绝对路径。
 - 仅读取 `projects` 和 `project_roots` 的项目标识、名称、根目录与排序字段。
 - 一个项目返回一条工作区记录，`paths` 保留全部关联根目录和原有顺序。
-- 每次调用重新查询，不缓存。不扫描项目文件，也不从聊天记录推导项目列表。
+- 每次调用重新查询，不缓存。工作区列表不扫描项目文件，也不从聊天记录推导项目列表；Wiki 生成另行读取用户选中的根目录。
 - `scope: registered-local` 仅表示该本机数据库登记的项目，不表示全账号或跨主机完整列表。
 - 不检查根目录是否仍存在，已登记但暂时不可访问的根目录也保留。
 
@@ -120,3 +120,32 @@ DSH 直接使用宿主工作区服务，目前没有需要配置的环境变量�
 - `scripts/build.ts`：分别生成 Codex 与 DeepSeek 的独立插件产物。
 
 开发规则见 [AGENTS.md](./AGENTS.md)。
+
+## Codex Wiki
+
+在 RepoAtlas 工作区列表中点击一个根目录的 **打开 Wiki**。配置保存后，点击 **生成 Wiki** 或 **增量更新**。同一项目的多个根目录分别配置、生成；不改动工作区登记信息。
+
+Wiki 内容规范、读者路线、生成阶段和配置语义参考 [dsh-repowiki v0.7.21](https://github.com/Yocaihua8/dsh-repowiki/tree/2ad2864f97e771e99af1be9ee5bcc883a680ccf9)，保留 [MIT 声明](./THIRD_PARTY_NOTICES.md)。Codex 宿主适配独立实现，没有引入 DSH 插件架构。
+
+- 基础配置：简体中文 / English、标准 / 深度目录、项目模型和思考强度。
+- 自动化：Git 提交自动更新（默认关闭）、导出到 `.repo-atlas/wiki/zh` 或 `en`（默认关闭）、已核验知识卡片自动引用（新项目默认开启，仍需宿主信任 Hook）。
+- 高级配置：单路 / 协作、并发 1–3 页、规划 / 写作 / 核验角色模型、最多 1–64 页、排除规则，以及规划 / 单页 / 全局超时、正文大小和停滞阈值。
+- 流程：源码快照 → 完整目录与三条读者路线 → 逐页写作 → 独立事实 / 表达核验 → 最多一次修订 → 卡片证据核验 → 保存版本 → 可选导出。
+- 支持暂停、取消、恢复和未完成页面重试。恢复沿用检查点中的配置与源码快照；新的生成任务使用新配置。失败保留上次发布版本并明确显示当前任务错误。
+- 增量更新按页面规划与来源哈希复用未变化页面。自动更新仅在 MCP 服务运行期间每分钟检查一次，切换分支时等待手动更新；失败提交不会循环重试。
+- 本地版本清理先预览后确认，默认至少保留 3 个版本，仅清理超过 30 天的旧版本，不删除源码或导出文件。
+
+模型目录来自已安装 Codex 的 `model/list`，当前适配 Codex / OpenAI 内置模型和现有登录；没有导入 DSH 提供商或 API Key。生成通过临时 Codex `exec --ephemeral --sandbox read-only` 会话进行，禁用其他插件、Hooks 和 Shell 工具，不创建持久聊天。读取快照会发送给所选模型，消耗当前账号额度。
+
+自动引用使用插件自带 `UserPromptSubmit` Hook。安装后到 **Codex 设置 → Hooks** 审阅 RepoAtlas（CLI 可用 `/hooks`）。未信任时宿主不会执行；页面会显示是否收到过 Hook。引用只使用当前根目录匹配、已核验且来源未变化的卡片，最多 4 张、6000 字符，不读取聊天记录，不调用模型。更换插件脚本后需重新审阅。
+
+新增环境变量：
+
+| 变量 | 默认值与用途 |
+| --- | --- |
+| `REPO_ATLAS_WIKI_DATA_DIR` | `$CODEX_HOME/repo-atlas`；存储配置、任务检查点、源码快照和 Wiki 版本，必须为绝对路径 |
+| `REPO_ATLAS_CODEX_EXECUTABLE` | 安装时从 PATH 查找 Codex 并固定到本机安装副本；可显式指定绝对路径 |
+
+`pnpm install:codex` 在启动时加载根目录 `.env`（系统环境优先），把必要的运行路径写入本机安装副本 `dist/runtime-config.json`；不复制 `.env` 或凭证。运行时环境变量优先于安装副本配置。插件运行期间不搜索开发仓库 `.env`。
+
+共享纯逻辑位于 `packages/wiki`，共享界面位于 `packages/ui/src/wiki`，Codex I/O、模型调用、任务和 Hook 位于 `plugins/codex/src/wiki`。

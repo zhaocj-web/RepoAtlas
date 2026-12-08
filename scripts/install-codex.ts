@@ -37,7 +37,9 @@ async function configureRuntime(params: ConfigureRuntimeParams): Promise<void> {
       ...servers,
       'repo-atlas-codex': {
         ...server,
-        env: { PATH: dirname(process.execPath) },
+        env: {
+          PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        },
       },
     },
   };
@@ -60,9 +62,50 @@ async function installCodex(): Promise<void> {
     'dist/index.js',
     'dist/package.json',
     'dist/workspaces.html',
+    'hooks',
   ]) {
     await cp(new URL(file, source), new URL(file, destination), { recursive: true });
   }
+  const executable =
+    process.env.REPO_ATLAS_CODEX_EXECUTABLE ||
+    execFileSync('which', ['codex'], { encoding: 'utf8' }).trim();
+  await writeFile(
+    new URL('dist/runtime-config.json', destination),
+    JSON.stringify({
+      executable,
+      ...(process.env.REPO_ATLAS_WIKI_DATA_DIR
+        ? { directory: process.env.REPO_ATLAS_WIKI_DATA_DIR }
+        : {}),
+      ...(process.env.REPO_ATLAS_CODEX_STATE_DB
+        ? { databasePath: process.env.REPO_ATLAS_CODEX_STATE_DB }
+        : {}),
+    }),
+  );
+  const hook = {
+    description: 'RepoAtlas Wiki 自动引用',
+    hooks: {
+      UserPromptSubmit: [
+        {
+          hooks: [
+            {
+              type: 'command',
+              command: `'${process.execPath.replaceAll("'", "'\\''")}' "${'${PLUGIN_ROOT}'}/dist/index.js" --reference`,
+              timeout: 5,
+              additionalContextLimit: 2500,
+            },
+          ],
+        },
+      ],
+    },
+  };
+  await writeFile(
+    new URL('hooks/hooks.json', destination),
+    `${JSON.stringify(hook, null, 2)}\n`,
+  );
+  await cp(
+    new URL('THIRD_PARTY_NOTICES.md', root),
+    new URL('THIRD_PARTY_NOTICES.md', destination),
+  );
   for (const file of ['mcp.json', '.mcp.json']) {
     await configureRuntime({
       source: new URL(file, source),

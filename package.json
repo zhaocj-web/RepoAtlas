@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -b && node --env-file-if-exists=.env scripts/build.ts",
-    "install:codex": "pnpm build && node scripts/install-codex.ts",
+    "install:codex": "pnpm build && node --env-file-if-exists=.env scripts/install-codex.ts",
     "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

@@ -60,7 +60,12 @@ export function createServer(params: CreateServerParams): McpServer {
   );
 
   registerPanel({ server, readWorkspaces: () => listWorkspaces({}) });
-  const engine = registerWiki({ server, databasePath, directory: params.directory, executable: params.executable });
+  const engine = registerWiki({
+    server,
+    databasePath,
+    directory: params.directory,
+    executable: params.executable,
+  });
   server.server.onclose = () => engine.stop();
   return server;
 }

@@ -9,9 +9,13 @@ export type WorkspacePanelProps = {
   readonly state: WorkspacePanelState;
   readonly canRefresh: boolean;
   readonly onRefresh: () => void;
+  readonly onOpenWiki?: (params: { readonly root: string }) => void;
 };
 
-type WorkspaceItemProps = { readonly workspace: Workspace };
+type WorkspaceItemProps = {
+  readonly workspace: Workspace;
+  readonly onOpenWiki: WorkspacePanelProps['onOpenWiki'];
+};
 
 /** 展示单个项目及全部根目录，不推断或改变宿主的当前项目。 */
 function WorkspaceItem(props: WorkspaceItemProps) {
@@ -29,6 +33,11 @@ function WorkspaceItem(props: WorkspaceItemProps) {
           {props.workspace.paths.map((path, index) => (
             <li key={`${index}:${path}`}>
               <code>{path}</code>
+              {props.onOpenWiki && (
+                <button type="button" onClick={() => props.onOpenWiki?.({ root: path })}>
+                  打开 Wiki
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -91,7 +100,11 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             </p>
             <ul className="workspaces">
               {result.workspaces.map((workspace) => (
-                <WorkspaceItem key={workspace.id} workspace={workspace} />
+                <WorkspaceItem
+                  key={workspace.id}
+                  workspace={workspace}
+                  onOpenWiki={props.onOpenWiki}
+                />
               ))}
             </ul>
           </>

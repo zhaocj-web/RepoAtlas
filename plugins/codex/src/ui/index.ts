@@ -6,8 +6,8 @@ import {
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types';
-import { WorkspacePanel } from '@repo-atlas/ui';
 import type { WorkspacePanelState } from '@repo-atlas/ui';
+import { RepoAtlasApp } from './repo-atlas-app.tsx';
 import { parseResult } from './parse-result.ts';
 import './styles.css';
 
@@ -32,7 +32,7 @@ async function mount(): Promise<void> {
   const container = document.getElementById('root');
   if (!container) throw new Error('Missing application root.');
   const root = createRoot(container);
-  const app = new App({ name: 'RepoAtlas', version: '0.2.0' }, {}, { autoResize: false });
+  const app = new App({ name: 'RepoAtlas', version: '0.3.0' }, {}, { autoResize: false });
   let connected = false;
   let reading = false;
   let state: WorkspacePanelState = { status: 'loading' };
@@ -40,7 +40,7 @@ async function mount(): Promise<void> {
   /** 将桥接状态传入纯展示组件。 */
   function render(): void {
     root.render(
-      createElement(WorkspacePanel, { state, canRefresh: connected, onRefresh: refresh }),
+      createElement(RepoAtlasApp, { app, state, connected, onRefresh: refresh }),
     );
   }
 

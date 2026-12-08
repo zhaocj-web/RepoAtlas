@@ -11,8 +11,11 @@
   },
   "dependencies": {
     "@repo-atlas/core": "workspace:*",
+    "@repo-atlas/wiki": "workspace:*",
+    "mermaid": "^12.4.1",
     "react": "^19.3.1",
-    "@repo-atlas/wiki": "workspace:*"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.3"
