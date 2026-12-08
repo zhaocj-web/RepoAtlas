@@ -12,6 +12,7 @@ async function main(): Promise<void> {
     directory?: string | undefined;
     executable?: string | undefined;
     databasePath?: string | undefined;
+    codexHome?: string | undefined;
   } = {};
   try {
     installed = z
@@ -19,6 +20,7 @@ async function main(): Promise<void> {
         directory: z.string().optional(),
         executable: z.string().optional(),
         databasePath: z.string().optional(),
+        codexHome: z.string().optional(),
       })
       .parse(
         JSON.parse(
@@ -29,7 +31,8 @@ async function main(): Promise<void> {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
       throw error;
   }
-  const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex');
+  const codexHome =
+    process.env.CODEX_HOME || installed.codexHome || join(homedir(), '.codex');
   const databasePath =
     process.env.REPO_ATLAS_CODEX_STATE_DB ||
     installed.databasePath ||
@@ -53,7 +56,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  const server = createServer({ databasePath, directory, executable });
+  const server = createServer({ databasePath, directory, executable, codexHome });
   await server.connect(new StdioServerTransport());
 }
 

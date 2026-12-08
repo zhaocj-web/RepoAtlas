@@ -1,4 +1,4 @@
-import { realpath, readdir, stat, rm, readFile } from 'node:fs/promises';
+import { realpath, readdir, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
@@ -16,9 +16,18 @@ export type RegisterWikiParams = {
   readonly databasePath: string;
   readonly directory: string;
   readonly executable: string;
+  readonly codexHome: string;
 };
 const rootInput = z.object({ root: z.string().min(1) });
 type RootParams = z.infer<typeof rootInput>;
+type RegisterToolParams<T extends z.ZodRawShape> = {
+  readonly name: string;
+  readonly title: string;
+  readonly schema: T;
+  readonly readOnly: boolean;
+  readonly execute: (input: z.infer<z.ZodObject<T>>) => Promise<Record<string, unknown>>;
+};
+
 type ViewParams = { readonly state: WikiProject };
 
 /** UI 返回状态和正文，不把大块源码快照反复发送到浏览器。 */
@@ -38,9 +47,11 @@ function view(params: ViewParams): WikiProject {
 
 /** 注册 Wiki 工具；所有项目读取和写入严格限定到 Codex 已登记根目录。 */
 export function registerWiki(params: RegisterWikiParams): WikiEngine {
+  const server = params.server;
   const store = new WikiStore({ directory: params.directory });
   const client = new CodexModelClient({
     executable: params.executable,
+    codexHome: params.codexHome,
     directory: params.directory,
   });
   /** 从宿主数据库重新确认当前登记目录，错误不替换为空列表。 */
@@ -64,31 +75,23 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
     return path;
   }
   /** 统一工具错误协议，避免在 UI 中保留假成功状态。 */
-  function register<T extends z.ZodRawShape>(options: {
-    readonly name: string;
-    readonly title: string;
-    readonly schema: T;
-    readonly readOnly: boolean;
-    readonly execute: (
-      input: z.infer<z.ZodObject<T>>,
-    ) => Promise<Record<string, unknown>>;
-  }): void {
-    params.server.registerTool(
-      options.name,
+  function register<T extends z.ZodRawShape>(params: RegisterToolParams<T>): void {
+    server.registerTool(
+      params.name,
       {
-        title: options.title,
-        inputSchema: z.object(options.schema),
+        title: params.title,
+        inputSchema: z.object(params.schema),
         annotations: {
-          readOnlyHint: options.readOnly,
-          destructiveHint: false,
-          idempotentHint: options.readOnly,
-          openWorldHint: !options.readOnly,
+          readOnlyHint: params.readOnly,
+          destructiveHint: params.name === 'wiki_cleanup',
+          idempotentHint: params.readOnly,
+          openWorldHint: !params.readOnly,
         },
         _meta: { ui: { visibility: ['app', 'model'] } },
       },
       async (input: unknown) => {
         try {
-          const result = await options.execute(z.object(options.schema).parse(input));
+          const result = await params.execute(z.object(params.schema).parse(input));
           return {
             content: [{ type: 'text' as const, text: JSON.stringify(result) }],
             structuredContent: result,
@@ -229,8 +232,9 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
     title: '清理旧 Wiki 版本',
     schema: {
       ...rootInput.shape,
-      keepRevisions: z.number().int().min(1).max(100).default(3),
-      olderThanDays: z.number().int().min(1).max(3650).default(30),
+      keepJobs: z.number().int().min(1).max(1000).optional(),
+      keepRevisions: z.number().int().min(1).max(100).optional(),
+      olderThanDays: z.number().int().min(1).max(3650).optional(),
       previewToken: z.string().optional(),
     },
     readOnly: false,
@@ -246,21 +250,27 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
           return { files: [], bytes: 0, token: '' };
         throw error;
       }
-      const activeRevision = store.read({ root: path }).manifest?.revision;
-      const files = (
+      const project = store.read({ root: path });
+      const activeRevision = project.manifest?.revision;
+      const keepJobs = input.keepJobs ?? project.settings.keepJobs;
+      const keepRevisions = input.keepRevisions ?? project.settings.keepRevisions;
+      const olderThanDays = input.olderThanDays ?? project.settings.olderThanDays;
+      const allFiles = (
         await Promise.all(
           names
-            .filter((name) => /^[a-f0-9-]+\.json$/.test(name))
+            .filter((name) => /^(?:job-)?[a-f0-9-]+\.json$/.test(name))
             .map(async (name) => ({ name, info: await stat(join(directory, name)) })),
         )
-      )
-        .sort((a, b) => b.info.mtimeMs - a.info.mtimeMs)
-        .slice(input.keepRevisions)
-        .filter(
-          (file) =>
-            file.name !== `${activeRevision}.json` &&
-            file.info.mtimeMs < Date.now() - input.olderThanDays * 86400000,
-        );
+      ).sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
+      const files = [
+        ...allFiles.filter((file) => file.name.startsWith('job-')).slice(keepJobs),
+        ...allFiles.filter((file) => !file.name.startsWith('job-')).slice(keepRevisions),
+      ].filter(
+        (file) =>
+          file.name !== `${activeRevision}.json` &&
+          file.name !== `job-${project.job?.id}.json` &&
+          file.info.mtimeMs < Date.now() - olderThanDays * 86400000,
+      );
       const token = digest({
         text: JSON.stringify(
           files.map((file) => [file.name, file.info.size, file.info.mtimeMs]),
@@ -269,7 +279,6 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
       if (input.previewToken !== undefined) {
         if (input.previewToken !== token) throw new Error('清理预览已变化，请重新预览。');
         for (const file of files) {
-          await readFile(join(directory, file.name));
           await rm(join(directory, file.name));
         }
       }

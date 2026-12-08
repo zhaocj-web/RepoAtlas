@@ -1,3 +1,4 @@
+import { pageTemplate } from './page-template.ts';
 import type { PagePlan, Snapshot, WikiOutline, WikiSettings } from './schema.ts';
 import {
   mermaidGuidance,
@@ -23,6 +24,19 @@ type ReviewPromptParams = {
   readonly content: string;
   readonly sources: Snapshot['sources'];
 };
+type NumberedSourcesParams = { readonly sources: Snapshot['sources'] };
+
+/** 为模型提供明确行号，降低手工数行导致的错误引用。 */
+export function numberedSources(params: NumberedSourcesParams) {
+  return params.sources.map((source) => ({
+    path: source.path,
+    hash: source.hash,
+    truncated: source.truncated,
+    lines: source.text
+      .split('\n')
+      .map((text, index) => ({ line: source.startLine + index, text })),
+  }));
+}
 
 /** 规划只使用扫描快照；上游读者旅程和目录约束保持一致。 */
 export function planPrompt(params: PlanPromptParams): string {
@@ -49,7 +63,8 @@ export function pagePrompt(params: PagePromptParams): string {
     'module/api 页充分说明职责；api/config/ops/testing 页使用有价值的代码块或对照表。',
     JSON.stringify({
       page: params.page,
-      sources: params.snapshot.sources,
+      template: pageTemplate({ type: params.page.type }),
+      sources: numberedSources({ sources: params.snapshot.sources }),
       revisionIssues: params.revisionIssues,
     }),
   ].join('\n\n');
@@ -64,7 +79,7 @@ export function reviewPrompt(params: ReviewPromptParams): string {
     JSON.stringify({
       page: params.page,
       content: params.content,
-      sources: params.sources,
+      sources: numberedSources({ sources: params.sources }),
     }),
   ].join('\n\n');
 }

@@ -120,7 +120,9 @@ export async function gitRead(params: GitParams): Promise<string | null> {
       )
     )
       return null;
-    throw new Error('无法读取 Git 状态，请确认 Git 可用且项目目录可访问。');
+    throw new Error('无法读取 Git 状态，请确认 Git 可用且项目目录可访问。', {
+      cause: error,
+    });
   }
 }
 

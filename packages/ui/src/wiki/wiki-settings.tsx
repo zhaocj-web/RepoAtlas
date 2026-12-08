@@ -26,6 +26,9 @@ const limits = [
   { key: 'totalTimeoutMs', label: '流水线总超时（毫秒）', min: 10000, max: 7200000 },
   { key: 'maxPageBytes', label: '单页字节上限', min: 4096, max: 262144 },
   { key: 'agentJobTimeoutMs', label: 'Agent 任务超时（毫秒）', min: 60000, max: 7200000 },
+  { key: 'keepJobs', label: '至少保留历史任务数', min: 1, max: 1000 },
+  { key: 'keepRevisions', label: '至少保留 Wiki 版本数', min: 1, max: 100 },
+  { key: 'olderThanDays', label: '可清理数据的最小天数', min: 1, max: 3650 },
   { key: 'stalledMinutes', label: '无进度中止阈值（分钟）', min: 1, max: 240 },
 ] as const;
 

@@ -9,6 +9,7 @@ import type { ModelSelection, WikiModel } from '@repo-atlas/wiki';
 export type ModelClientParams = {
   readonly executable: string;
   readonly directory: string;
+  readonly codexHome: string;
 };
 type GenerateParams<T> = {
   readonly prompt: string;
@@ -128,6 +129,14 @@ export class CodexModelClient {
         '--ignore-user-config',
         '--ignore-rules',
         '--disable',
+        'multi_agent',
+        '--disable',
+        'multi_agent_v2',
+        '-c',
+        'web_search="disabled"',
+        '-c',
+        'approval_policy="never"',
+        '--disable',
         'shell_tool',
         '--disable',
         'unified_exec',
@@ -160,6 +169,7 @@ export class CodexModelClient {
         ]);
         const child = spawn(this.options.executable, args, {
           cwd: directory,
+          env: { ...process.env, CODEX_HOME: this.options.codexHome },
           stdio: ['pipe', 'pipe', 'pipe'],
           signal,
           killSignal: 'SIGTERM',

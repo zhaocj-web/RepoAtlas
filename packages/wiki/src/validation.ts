@@ -1,4 +1,5 @@
 import type {
+  CardDraft,
   ModelSelection,
   Snapshot,
   WikiModel,
@@ -23,6 +24,29 @@ type PageIssuesParams = {
 };
 type CardValidParams = { readonly page: WikiPage; readonly snapshot: Snapshot };
 type ReferenceParams = { readonly pages: readonly WikiPage[]; readonly prompt: string };
+type BindCardParams = { readonly draft: CardDraft; readonly snapshot: Snapshot };
+
+/** 引用原文由宿主按行号截取，模型只选择证据窗口，不让模型复写源码。 */
+export function bindCardEvidence(params: BindCardParams): WikiPage['card'] {
+  const evidence = params.draft.evidence.map((item) => {
+    const source = params.snapshot.sources.find((source) => source.path === item.path);
+    if (
+      !source ||
+      item.startLine < source.startLine ||
+      item.endLine > source.endLine ||
+      item.endLine < item.startLine
+    )
+      return null;
+    const quote = source.text
+      .split('\n')
+      .slice(item.startLine - source.startLine, item.endLine - source.startLine + 1)
+      .join('\n');
+    if (!quote.trim() || quote.length > 2000) return null;
+    return { ...item, quote };
+  });
+  if (evidence.some((item) => item === null)) return null;
+  return { ...params.draft, evidence: evidence.filter((item) => item !== null) };
+}
 
 /** 从真实模型目录选择模型；不静默降级或换模型。 */
 export function resolveModel(params: ResolveModelParams): ModelSelection {

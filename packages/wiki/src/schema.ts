@@ -44,6 +44,9 @@ export const settingsSchema = z
     maxPageBytes: z.number().int().min(4096).max(262144).default(32768),
     agentJobTimeoutMs: z.number().int().min(60000).max(7200000).default(7200000),
     stalledMinutes: z.number().int().min(1).max(240).default(30),
+    keepJobs: z.number().int().min(1).max(1000).default(20),
+    keepRevisions: z.number().int().min(1).max(100).default(3),
+    olderThanDays: z.number().int().min(1).max(3650).default(30),
   })
   .readonly();
 export const pagePlanSchema = z
@@ -217,3 +220,22 @@ export type WikiPage = z.infer<typeof pageSchema>;
 export type WikiManifest = z.infer<typeof manifestSchema>;
 export type WikiJob = z.infer<typeof jobSchema>;
 export type WikiProject = z.infer<typeof projectSchema>;
+export const cardDraftSchema = cardSchema
+  .unwrap()
+  .extend({
+    evidence: z
+      .array(
+        z
+          .object({
+            path: z.string(),
+            startLine: z.number().int().positive(),
+            endLine: z.number().int().positive(),
+          })
+          .readonly(),
+      )
+      .min(1)
+      .max(8)
+      .readonly(),
+  })
+  .readonly();
+export type CardDraft = z.infer<typeof cardDraftSchema>;

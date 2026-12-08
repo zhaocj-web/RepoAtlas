@@ -9,6 +9,7 @@ export type CreateServerParams = {
   readonly databasePath: string;
   readonly directory: string;
   readonly executable: string;
+  readonly codexHome: string;
 };
 
 const listWorkspacesInput = z.object({
@@ -21,7 +22,7 @@ const listWorkspacesInput = z.object({
 
 type ListWorkspacesParams = z.infer<typeof listWorkspacesInput>;
 
-/** 创建只提供工作区读取的 MCP 服务，数据库位置由启动配置固定。 */
+/** 创建工作区读取和 Wiki MCP 服务，数据库位置由启动配置固定。 */
 export function createServer(params: CreateServerParams): McpServer {
   const server = new McpServer({ name: 'repo-atlas-codex', version: '0.3.0' });
   const databasePath = params.databasePath;
@@ -65,6 +66,7 @@ export function createServer(params: CreateServerParams): McpServer {
     databasePath,
     directory: params.directory,
     executable: params.executable,
+    codexHome: params.codexHome,
   });
   server.server.onclose = () => engine.stop();
   return server;

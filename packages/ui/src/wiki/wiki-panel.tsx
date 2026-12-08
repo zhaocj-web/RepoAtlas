@@ -308,7 +308,9 @@ export function WikiPanel(props: WikiPanelProps) {
       <details className="cleanup">
         <summary>本地存储清理</summary>
         <p>
-          仅清理插件目录中超过 30 天的旧版本，至少保留最近 3
+          仅清理插件目录中超过 {props.project.settings.olderThanDays}{' '}
+          天的旧版本与任务，至少保留最近 {props.project.settings.keepJobs} 个任务、
+          {props.project.settings.keepRevisions}
           个版本和当前发布版本；不删除项目源码和导出文件。
         </p>
         <button
@@ -320,7 +322,7 @@ export function WikiPanel(props: WikiPanelProps) {
         </button>
         {props.cleanup && (
           <p role="status">
-            {props.cleanup.count} 个旧版本，约 {Math.ceil(props.cleanup.bytes / 1024)}{' '}
+            {props.cleanup.count} 个历史文件，约 {Math.ceil(props.cleanup.bytes / 1024)}{' '}
             KiB。
             <button
               type="button"

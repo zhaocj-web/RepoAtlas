@@ -73,6 +73,7 @@ async function installCodex(): Promise<void> {
     new URL('dist/runtime-config.json', destination),
     JSON.stringify({
       executable,
+      ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}),
       ...(process.env.REPO_ATLAS_WIKI_DATA_DIR
         ? { directory: process.env.REPO_ATLAS_WIKI_DATA_DIR }
         : {}),
