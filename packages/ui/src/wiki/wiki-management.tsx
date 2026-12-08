@@ -60,7 +60,7 @@ export function WikiManagement(props: WikiManagementProps) {
                 disabled={props.busy || active || props.dirty}
                 onClick={() => props.onAction({ action: 'generate' })}
               >
-                {props.project.manifest ? '重新生成 Wiki' : '开始生成 Wiki'}
+                {props.project.manifest || job ? '重新生成 Wiki' : '开始生成 Wiki'}
               </button>
               {props.project.manifest && (
                 <>
@@ -81,6 +81,11 @@ export function WikiManagement(props: WikiManagementProps) {
               <p className="secondary">
                 源码只读。生成内容保存在插件数据目录，调用使用你的 Codex 额度。
               </p>
+              {(props.project.manifest || job) && (
+                <p className="secondary">
+                  重新生成会清空当前项目的本地 Wiki 和生成历史，保留生成配置。
+                </p>
+              )}
             </div>
           </>
         ) : (

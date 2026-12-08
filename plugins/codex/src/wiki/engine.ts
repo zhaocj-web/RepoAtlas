@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { z } from 'zod';
 import {
@@ -108,7 +108,7 @@ export class WikiEngine {
     return state;
   }
 
-  /** 按根目录抢占租约并固定配置，返回后后台继续执行。 */
+  /** 抢占项目租约；全量生成先清空本地 Wiki，恢复与增量更新保留已有内容。 */
   async start(params: StartParams): Promise<WikiProject> {
     if (!this.options.store.acquire(params))
       throw new Error('此工作区已有生成任务正在运行。');
@@ -122,12 +122,16 @@ export class WikiEngine {
           ))
       )
         throw new Error('当前没有可恢复的任务。');
-      if (!params.resume && state.job) {
-        const history = join(
-          this.options.store.directory,
-          'history',
-          digest({ text: params.root }),
-        );
+      const reset = !params.resume && params.mode === 'generate';
+      const history = join(
+        this.options.store.directory,
+        'history',
+        digest({ text: params.root }),
+      );
+      if (reset) {
+        // 仅删除当前根目录对应的插件历史，不触碰项目导出文件或其他项目。
+        await rm(history, { recursive: true, force: true });
+      } else if (!params.resume && state.job) {
         await mkdir(history, { recursive: true });
         await writeFile(
           join(history, `job-${state.job.id}.json`),
@@ -161,7 +165,13 @@ export class WikiEngine {
             };
       this.options.store.change({
         ...params,
-        change: (state) => ({ ...state, job, autoUpdateNotice: null }),
+        change: (state) => ({
+          ...state,
+          job,
+          manifest: reset ? null : state.manifest,
+          blockedHead: reset ? null : state.blockedHead,
+          autoUpdateNotice: null,
+        }),
       });
       const controller = new AbortController();
       this.controllers.set(params.root, controller);

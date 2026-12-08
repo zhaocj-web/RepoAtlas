@@ -227,6 +227,26 @@
 - `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.25`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.25.html`，HTML 为 6,607,970 字节。
 - 实际鼠标聚焦、Tab 聚焦及明暗主题效果仍待宿主验收；未操作生成任务或项目数据。
 
+### 0.3.26 未生成目录置灰禁用
+
+- 尚未保存正文的目录项使用原生 disabled 并置灰，父目录仍可通过箭头展开和折叠；正文保存后随轮询自动恢复可点击。已生成但待核验的正文仍可阅读。
+- 相邻页面入口同步禁用未生成页面，选择处理再次校验正文是否存在。重新规划导致原选择暂无正文时显示空态，移除未生成页面的规划预览及其专用样式。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.26`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.26.html`，HTML 为 6,606,827 字节。
+- 尚待宿主界面验收：未生成项无法点击或通过键盘选中、父目录可折叠、已生成项可阅读，以及保存正文后自动启用。未为验收改变生成任务或用户项目数据。
+
+### 0.3.27 精简正文顶部信息
+
+- 移除正文上方的 Wiki 路径、核验状态、日期及本轮生成/自动引用提示，阅读区直接从 Markdown 正文开始；清理对应专用样式和仅用于展示日期的返回字段。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.27`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.27.html`，HTML 为 6,605,834 字节。
+- 实际正文顶部视觉仍待重新打开插件后确认；未改变核验、引用及生成任务逻辑。
+
+### 0.3.28 修复设置开关变形
+
+- 用户确认异常是外观变形、圆点偏移。原因是通用输入框的 28 px 最小高度覆盖了开关的 20 px 高度。
+- 普通表单样式排除开关，开关独立固定为 34 × 20 px，移除默认外边距并将 16 px 圆点垂直居中；保留原有 14 px 水平位移、状态绑定和保存逻辑。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.28`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.28.html`，HTML 为 6,605,926 字节。
+- 尚待宿主视觉验收：重新打开管理弹窗检查四个开关的轨道及圆点对齐。未为验收切换自动更新、导出、引用等设置，也未改变生成任务。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

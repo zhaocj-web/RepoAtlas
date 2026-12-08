@@ -42,7 +42,6 @@ export function createReaderState(params: ReaderStateParams) {
     outline: outline ?? null,
     planning,
     sourceJobId: planning ? job?.id : undefined,
-    createdAt: (planning ? job?.createdAt : manifest?.createdAt) ?? null,
     pages: currentPages,
     savedCount: planning ? (job?.pages.length ?? 0) : (manifest?.pages.length ?? 0),
     verifiedCount: planning

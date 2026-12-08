@@ -86,12 +86,15 @@ type DirectoryButtonProps = {
   readonly onSelect: WikiReaderProps['onSelect'];
 };
 
-/** 目录项可在正文生成前选择；标签展示本轮进度，不把规划当作已发布文档。 */
+/** 正文保存后才允许选择；未生成的目录仍保留标题和进度。 */
 function DirectoryButton(props: DirectoryButtonProps) {
   return (
     <button
       type="button"
-      aria-current={props.selected === props.entry.plan.id ? 'page' : undefined}
+      disabled={!props.entry.page}
+      aria-current={
+        props.entry.page && props.selected === props.entry.plan.id ? 'page' : undefined
+      }
       onClick={() => props.onSelect({ id: props.entry.plan.id })}
     >
       <span className="directory-item-title" title={props.entry.plan.title}>
@@ -151,7 +154,7 @@ export function WikiReader(props: WikiReaderProps) {
     job: props.job,
   });
   const pages = reader.entries;
-  const entry = pages.find((item) => item.plan.id === props.selected);
+  const entry = pages.find((item) => item.plan.id === props.selected && item.page);
   const page = entry?.page;
   const visible = pages.filter((page) =>
     `${page.plan.title} ${page.plan.summary}`
@@ -170,6 +173,7 @@ export function WikiReader(props: WikiReaderProps) {
   }
   /** 从目录或知识卡片进入关联文档，保留当前搜索条件。 */
   function selectPage(params: SelectPageParams): void {
+    if (!pages.some((item) => item.plan.id === params.id && item.page)) return;
     props.onSelect(params);
     setMode('read');
   }
@@ -284,39 +288,13 @@ export function WikiReader(props: WikiReaderProps) {
           </div>
         )}
         <div className="reader-scroll">
-          {!page && entry ? (
-            <section className="wiki-plan-preview">
-              <div className="article-breadcrumb">
-                {reader.outline?.title} / {entry.plan.title}
-              </div>
-              <div className="article-meta">
-                <span>{entry.status}</span>
-                <span>{reader.planning ? '本轮规划' : '已发布目录'}</span>
-              </div>
-              <h1>{entry.plan.title}</h1>
-              <p>{entry.plan.summary}</p>
-              <p className="notice compact" role="status">
-                {reader.planning
-                  ? `目录已规划完成，当前任务：${props.job ? wikiTaskStages[props.job.status] : '等待生成'}。本页状态：${entry.status}；该页生成并保存后自动显示正文。`
-                  : '此目录项尚未生成正文。'}
-              </p>
-              <h2>本页规划</h2>
-              <ol>
-                {entry.plan.sections.map((title, index) => (
-                  <li key={index}>{title}</li>
-                ))}
-              </ol>
-              <button type="button" onClick={props.onManage}>
-                查看生成任务
-              </button>
-            </section>
-          ) : !page ? (
+          {!page ? (
             <div className="wiki-empty">
               <WikiIcon name="book" size={40} />
               <h1>{pages.length ? '请选择左侧文档' : '还没有 Wiki 文档'}</h1>
               <p>
                 {pages.length
-                  ? '选择目录中的文档，查看内容或生成规划。'
+                  ? '选择已生成的文档查看内容，灰色目录项正在等待生成。'
                   : '从项目源码生成一份可以阅读、核验和引用的知识库。'}
               </p>
               {pages.length === 0 && (
@@ -327,23 +305,9 @@ export function WikiReader(props: WikiReaderProps) {
             </div>
           ) : (
             <>
-              <div className="article-breadcrumb">
-                {reader.outline?.title} / {page.plan.title}
-              </div>
               {view === 'document' && (
                 <div className="article-layout">
                   <article className="wiki-content">
-                    <div className="article-meta">
-                      <span>{page.verified ? '已核验' : '待核验'}</span>
-                      <span>{new Date(reader.createdAt ?? '').toLocaleDateString()}</span>
-                    </div>
-                    {(reader.planning || !page.verified) && (
-                      <p className="notice compact">
-                        {reader.planning
-                          ? '正在展示本轮生成的最新内容；自动引用在发布后按核验结果启用。'
-                          : '此页仍有待核验事项，不参与自动引用。'}
-                      </p>
-                    )}
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       components={{
@@ -410,8 +374,9 @@ export function WikiReader(props: WikiReaderProps) {
                     <nav className="page-pagination" aria-label="相邻页面">
                       {pages[pageIndex - 1] && (
                         <button
+                          disabled={!pages[pageIndex - 1]?.page}
                           onClick={() =>
-                            props.onSelect({ id: pages[pageIndex - 1]?.plan.id ?? '' })
+                            selectPage({ id: pages[pageIndex - 1]?.plan.id ?? '' })
                           }
                         >
                           ← {pages[pageIndex - 1]?.plan.title}
@@ -419,8 +384,9 @@ export function WikiReader(props: WikiReaderProps) {
                       )}
                       {pages[pageIndex + 1] && (
                         <button
+                          disabled={!pages[pageIndex + 1]?.page}
                           onClick={() =>
-                            props.onSelect({ id: pages[pageIndex + 1]?.plan.id ?? '' })
+                            selectPage({ id: pages[pageIndex + 1]?.plan.id ?? '' })
                           }
                         >
                           {pages[pageIndex + 1]?.plan.title} →
