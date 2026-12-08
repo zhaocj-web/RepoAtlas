@@ -247,6 +247,43 @@
 - `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.28`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.28.html`，HTML 为 6,605,926 字节。
 - 尚待宿主视觉验收：重新打开管理弹窗检查四个开关的轨道及圆点对齐。未为验收切换自动更新、导出、引用等设置，也未改变生成任务。
 
+### 0.3.29 重新生成前清空本地 Wiki
+
+- 用户将一次性清空请求明确为“重新生成时就清空本地的”。全量生成抢占项目租约成功后，删除当前根目录对应的插件历史目录，再在事务中替换任务并清空旧 manifest、失败提交标记及自动更新提示；旧正文、目录、卡片和快照不再显示或用于自动引用。配置保留，任务失败后不恢复旧 Wiki。
+- 继续生成和增量更新保留原有逻辑；其他项目、源码、项目中的导出文件不参与清空。管理页说明重新生成的清空行为，有旧任务但未发布时也显示“重新生成 Wiki”。README 同步维护。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.29`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.29.html`，HTML 为 6,606,174 字节。
+- 尚未在宿主触发清空和重新生成，未中断已有任务或删除现有项目数据。实际验收应在用户下次点击重新生成时确认旧目录立即清空、历史删除、配置保留，以及新内容逐页出现；静态检查与资源读取不代表该删除流程已完成运行验收。
+
+### 0.3.30 Wiki 与知识卡片分段切换样式
+
+- 按用户截图，将搜索框右侧的 Wiki / 知识卡片图标按钮放入浅灰圆角底座，选中项使用白底、深色图标和轻微阴影；保留悬停提示、按下状态及原有切换行为。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.30`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.30.html`，HTML 为 6,606,374 字节。
+- 实际选中态、明暗主题和切换效果仍待宿主验收；未操作生成任务或项目数据。
+
+### 0.3.31 缩小 Wiki 与知识卡片图标
+
+- 搜索框右侧两个切换图标由 16 px 缩小为 14 px，按钮点击区域和切换行为保持原样。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.31`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.31.html`，HTML 为 6,606,390 字节。
+- 实际图标视觉仍待重新打开插件后确认；未操作生成任务或项目数据。
+
+### 0.3.32 Wiki 与知识卡片独立分段控件
+
+- 两个切换按钮移除通用 icon-button 类，使用独立的尺寸、背景和悬停样式；保留 14 px 图标，共享浅灰圆角底座，选中项使用白底深色图标和轻微阴影，并提供深色主题对应配色。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.32`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.32.html`，HTML 为 6,606,567 字节。
+- 实际分段切换视觉仍待重新打开插件后确认；未操作生成任务或项目数据。
+
+### 0.3.33 缩小分段切换控件
+
+- Wiki 与知识卡片按钮由 30 × 28 px 缩小到 24 × 24 px，图标由 14 px 缩小为 12 px；整体底座由 66 × 32 px 缩小到 54 × 28 px，同步缩小圆角。显式覆盖通用按钮最小高度，保留原有分段配色和切换逻辑。
+- `pnpm check` 通过；`pnpm install:codex` 安装 `0.3.33`。真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.33.html`，HTML 为 6,606,583 字节。
+- 实际尺寸与点击效果仍待重新打开插件后确认；未操作生成任务或项目数据。
+
+### 0.3.34 对齐目录折叠箭头
+
+- 目录行使用固定宽度放置折叠箭头，同层父子结构中的分组标题和普通文档标题按同一列对齐。展开和折叠共用一个垂直居中的箭头，通过旋转区分状态。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.34`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.34.html`，HTML 为 6,606,953 字节。
+- 宿主界面中的对齐效果和折叠交互尚待视觉验收。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

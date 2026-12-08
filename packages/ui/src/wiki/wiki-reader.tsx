@@ -190,24 +190,22 @@ export function WikiReader(props: WikiReaderProps) {
           />
           <div className="directory-view-switch" role="group" aria-label="项目视图">
             <button
-              className="icon-button"
               type="button"
               aria-label="Wiki"
               title="Wiki"
               aria-pressed={mode === 'read'}
               onClick={() => setMode('read')}
             >
-              <WikiIcon name="book" />
+              <WikiIcon name="book" size={12} />
             </button>
             <button
-              className="icon-button"
               type="button"
               aria-label="知识卡片"
               title="知识卡片"
               aria-pressed={mode === 'cards'}
               onClick={() => setMode('cards')}
             >
-              <WikiIcon name="cards" />
+              <WikiIcon name="cards" size={12} />
             </button>
           </div>
         </div>
