@@ -1,0 +1,49 @@
+import { z } from 'zod';
+
+export const modelSelectionSchema = z.object({ model: z.string().min(1), reasoningEffort: z.string().nullable() }).readonly();
+export const modelSchema = z.object({ id: z.string(), model: z.string(), displayName: z.string(), description: z.string(), isDefault: z.boolean(), defaultReasoningEffort: z.string(), supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string(), description: z.string() }).readonly()).readonly() }).readonly();
+export const settingsSchema = z.object({
+  language: z.enum(['zh', 'en']).default('zh'),
+  granularity: z.enum(['standard', 'deep']).default('standard'),
+  model: modelSelectionSchema.nullable().default(null),
+  maxPages: z.number().int().min(1).max(64).default(32),
+  autoUpdate: z.boolean().default(false), autoExport: z.boolean().default(false), agentReference: z.boolean().default(true),
+  collaboration: z.enum(['single', 'collaborative']).default('collaborative'),
+  concurrency: z.number().int().min(1).max(3).default(2),
+  roles: z.object({ planner: modelSelectionSchema.nullable().default(null), writer: modelSelectionSchema.nullable().default(null), verifier: modelSelectionSchema.nullable().default(null) }).readonly().default({ planner: null, writer: null, verifier: null }),
+  exclude: z.array(z.string().trim().min(1).max(200)).max(200).readonly().default([]),
+  pageTimeoutMs: z.number().int().min(5000).max(3600000).default(600000),
+  plannerAttemptTimeoutMs: z.number().int().min(60000).max(1800000).default(600000),
+  totalTimeoutMs: z.number().int().min(10000).max(7200000).default(1800000),
+  maxPageBytes: z.number().int().min(4096).max(262144).default(32768),
+  agentJobTimeoutMs: z.number().int().min(60000).max(7200000).default(7200000),
+  stalledMinutes: z.number().int().min(1).max(240).default(30),
+}).readonly();
+export const pagePlanSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/), title: z.string().min(1).max(200),
+  summary: z.string().max(2000), readerQuestion: z.string().max(1000), scope: z.string().max(2000),
+  type: z.enum(['overview','quickstart','guide','developer','architecture','module','api','data','workflow','config','security','testing','ops','troubleshooting','extension']),
+  parentId: z.string().nullable(), sections: z.array(z.string()).min(2).max(6).readonly(),
+  relatedPaths: z.array(z.string()).min(1).max(24).readonly(), relatedPageIds: z.array(z.string()).readonly(),
+}).readonly();
+export const outlineSchema = z.object({ title: z.string(), description: z.string(), pages: z.array(pagePlanSchema).min(1).max(64).readonly(), readingPaths: z.object({ user: z.array(z.string()).readonly(), developer: z.array(z.string()).readonly(), maintainer: z.array(z.string()).readonly() }).readonly() }).readonly();
+export const sourceSchema = z.object({ path: z.string(), hash: z.string(), text: z.string(), startLine: z.number().int().positive(), endLine: z.number().int().positive(), truncated: z.boolean() }).readonly();
+export const snapshotSchema = z.object({ tree: z.array(z.string()).readonly(), sources: z.array(sourceSchema).readonly(), fingerprint: z.string(), head: z.string().nullable(), branch: z.string().nullable(), warnings: z.array(z.string()).readonly() }).readonly();
+export const draftSchema = z.object({ content: z.string(), limitations: z.array(z.string()).readonly() }).readonly();
+export const cardSchema = z.object({ summary: z.string().max(1200), keywords: z.array(z.string()).max(20).readonly(), evidence: z.array(z.object({ path: z.string(), startLine: z.number().int().positive(), endLine: z.number().int().positive(), quote: z.string().max(2000) }).readonly()).min(1).max(8).readonly() }).readonly();
+export const reviewSchema = z.object({ supported: z.boolean(), pass: z.boolean(), plainLanguage: z.boolean(), relevance: z.boolean(), structure: z.boolean(), citations: z.boolean(), issues: z.array(z.string()).max(8).readonly() }).readonly();
+export const pageSchema = z.object({ plan: pagePlanSchema, content: z.string(), limitations: z.array(z.string()).readonly(), card: cardSchema.nullable(), review: reviewSchema.nullable(), verified: z.boolean(), issues: z.array(z.string()).readonly() }).readonly();
+export const manifestSchema = z.object({ revision: z.string(), createdAt: z.string(), settings: settingsSchema, outline: outlineSchema, pages: z.array(pageSchema).readonly(), snapshot: snapshotSchema }).readonly();
+export const jobSchema = z.object({ id: z.string(), status: z.enum(['queued','scan','plan','pages','verify','write','export','done','partial','paused','cancelled','failed','interrupted']), mode: z.enum(['generate','update']), createdAt: z.string(), updatedAt: z.string(), settings: settingsSchema, snapshot: snapshotSchema.nullable(), outline: outlineSchema.nullable(), pages: z.array(pageSchema).readonly(), message: z.string(), currentPages: z.array(z.string()).readonly(), attemptedHead: z.string().nullable() }).readonly();
+export const projectSchema = z.object({ root: z.string(), settings: settingsSchema, job: jobSchema.nullable(), manifest: manifestSchema.nullable(), blockedHead: z.string().nullable(), autoUpdateNotice: z.string().nullable(), hookLastSeenAt: z.string().nullable() }).readonly();
+export type WikiSettings = z.infer<typeof settingsSchema>;
+export type WikiModel = z.infer<typeof modelSchema>;
+export type ModelSelection = z.infer<typeof modelSelectionSchema>;
+export type WikiOutline = z.infer<typeof outlineSchema>;
+export type PagePlan = z.infer<typeof pagePlanSchema>;
+export type Source = z.infer<typeof sourceSchema>;
+export type Snapshot = z.infer<typeof snapshotSchema>;
+export type WikiPage = z.infer<typeof pageSchema>;
+export type WikiManifest = z.infer<typeof manifestSchema>;
+export type WikiJob = z.infer<typeof jobSchema>;
+export type WikiProject = z.infer<typeof projectSchema>;

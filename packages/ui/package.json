@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@repo-atlas/core": "workspace:*",
-    "react": "^19.3.1"
+    "react": "^19.3.1",
+    "@repo-atlas/wiki": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.3.3"

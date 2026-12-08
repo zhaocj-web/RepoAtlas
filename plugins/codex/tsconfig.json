@@ -3,9 +3,26 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "lib",
-    "types": ["node"],
-    "lib": ["ES2023", "DOM"]
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ]
   },
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/ui" }],
-  "include": ["src/**/*.ts"]
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/ui"
+    },
+    {
+      "path": "../../packages/wiki"
+    }
+  ],
+  "include": [
+    "src/**/*.ts"
+  ]
 }

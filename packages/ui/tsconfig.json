@@ -4,8 +4,21 @@
     "rootDir": "src",
     "outDir": "dist",
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM"]
+    "lib": [
+      "ES2023",
+      "DOM"
+    ]
   },
-  "references": [{ "path": "../core" }],
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
+  "references": [
+    {
+      "path": "../core"
+    },
+    {
+      "path": "../wiki"
+    }
+  ],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx"
+  ]
 }
