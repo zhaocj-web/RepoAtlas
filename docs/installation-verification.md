@@ -68,6 +68,14 @@
 - 待验收：页面按钮、窄屏/主题、Mermaid 实际渲染；Hook 宿主信任及真实消息自动引用；真实新提交的自动更新；导出与人工修改冲突；历史文件清理。没有为验证这些场景制造工作区变更或绕过 Hook 信任。
 - 界面步骤：重新加载 Codex → 左侧 RepoAtlas → 根目录旁“打开 Wiki”，检查配置和进度；自动引用需要在 Codex 设置 → Hooks 审阅 RepoAtlas。当前工具无法控制 Codex 原生导航，MCP Apps 可操作页面列表为空，尚未收到新 Wiki 页面的用户确认。
 
+### 0.3.2 界面调整
+
+- 已通过原生 DeepSeek Harness 查看仓库维基的实际阅读页、管理页和高级设置，并对照上游 `src/client/page.tsx` / `styles.css` 调整布局。没有修改 DSH 配置或任务。
+- Codex 界面调整为顶部「Wiki / 知识卡片 / 管理」；阅读页有可收起目录、搜索、阅读路线和「文档 / Markdown / 来源」，宽屏下显示文内目录；管理页使用横向设置行、分段选项、开关和折叠高级设置。
+- `pnpm check` 通过，`pnpm install:codex` 成功安装 `0.3.2`。真实 Codex App Server 返回更新后的工具及页面资源，HTML 大小为 6,594,565 字节。
+- Codex 页面实际点击、布局和主题仍待在重新加载后的宿主中验收。原生 DeepSeek 页面仅用于对照设计，不算 Codex 界面验收；没有创建模拟宿主或浏览器测试夹具。
+- 验收过程中的暂停操作误影响了后来启动的 32 页任务；已对同一任务调用恢复，保留原配置、目录和已保存页面。后续不为界面验收再次暂停它。任务尚在执行时，重新加载宿主可能中断生成，应待任务结束再重新加载界面。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

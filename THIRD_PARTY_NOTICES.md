@@ -1,6 +1,6 @@
 # Third-party notices
 
-Wiki planning, writing, verification, reading paths, and configuration semantics are adapted from [dsh-repowiki](https://github.com/Yocaihua8/dsh-repowiki), commit `2ad2864f97e771e99af1be9ee5bcc883a680ccf9` (v0.7.21). Host integration is implemented independently for RepoAtlas / Codex.
+Wiki planning, writing, verification, reading paths, and configuration semantics and Wiki UI layout are adapted from [dsh-repowiki](https://github.com/Yocaihua8/dsh-repowiki), commit `2ad2864f97e771e99af1be9ee5bcc883a680ccf9` (v0.7.21). Host integration is implemented independently for RepoAtlas / Codex.
 
 MIT License
 

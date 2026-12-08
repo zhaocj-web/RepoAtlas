@@ -10,6 +10,7 @@ import type { WorkspacePanelState } from '@repo-atlas/ui';
 import { RepoAtlasApp } from './repo-atlas-app.tsx';
 import { parseResult } from './parse-result.ts';
 import './styles.css';
+import './wiki.css';
 
 type ApplyContextParams = { readonly context: ReturnType<App['getHostContext']> };
 
@@ -32,7 +33,7 @@ async function mount(): Promise<void> {
   const container = document.getElementById('root');
   if (!container) throw new Error('Missing application root.');
   const root = createRoot(container);
-  const app = new App({ name: 'RepoAtlas', version: '0.3.1' }, {}, { autoResize: false });
+  const app = new App({ name: 'RepoAtlas', version: '0.3.2' }, {}, { autoResize: false });
   let connected = false;
   let reading = false;
   let state: WorkspacePanelState = { status: 'loading' };

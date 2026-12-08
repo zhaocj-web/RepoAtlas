@@ -1,0 +1,101 @@
+import type { WikiJob } from '@repo-atlas/wiki';
+import type { WikiAction } from './types.ts';
+
+type WikiTaskProps = {
+  readonly job: WikiJob | null;
+  readonly busy: boolean;
+  readonly onAction: (params: { readonly action: WikiAction }) => void;
+};
+const stages: Readonly<Record<string, string>> = {
+  queued: '等待开始',
+  scan: '扫描源码',
+  plan: '规划目录',
+  pages: '写作与核验',
+  verify: '核验内容',
+  write: '保存版本',
+  export: '导出文档',
+  done: '生成完成',
+  partial: '部分完成',
+  paused: '已暂停',
+  cancelled: '已取消',
+  failed: '生成失败',
+  interrupted: '等待恢复',
+};
+
+/** 任务摘要使用实际页面计数；未完成的核验结果始终明确显示。 */
+export function WikiTask(props: WikiTaskProps) {
+  const job = props.job;
+  const active =
+    job &&
+    ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status);
+  return (
+    <section className="wiki-task" aria-label="生成任务">
+      <div className="task-title">
+        <div>
+          <p className="secondary">当前任务</p>
+          <h2>
+            <span className={`status-dot ${active ? 'is-active' : ''}`} />
+            {job ? stages[job.status] : '开始构建项目知识库'}
+          </h2>
+        </div>
+        <div className="actions">
+          {active ? (
+            <>
+              <button
+                disabled={props.busy}
+                onClick={() => props.onAction({ action: 'pause' })}
+              >
+                暂停
+              </button>
+              <button
+                disabled={props.busy}
+                onClick={() => props.onAction({ action: 'cancel' })}
+              >
+                取消
+              </button>
+            </>
+          ) : (
+            job &&
+            job.status !== 'done' && (
+              <button
+                disabled={props.busy}
+                onClick={() => props.onAction({ action: 'resume' })}
+              >
+                恢复 / 重试
+              </button>
+            )
+          )}
+        </div>
+      </div>
+      {job ? (
+        <>
+          <progress
+            aria-label="已保存页面"
+            max={job.outline?.pages.length ?? 1}
+            {...(job.outline ? { value: job.pages.length } : {})}
+          />
+          <p className="task-message" role="status">
+            {job.currentPages.length ? job.currentPages.join('、') : job.message}
+          </p>
+          <div className="task-meta">
+            <span>
+              {job.pages.length} / {job.outline?.pages.length ?? '待规划'} 页 ·{' '}
+              {job.pages.filter((page) => page.verified).length} 页已核验
+            </span>
+            <span>模型 {job.settings.model?.model ?? 'Codex 默认'}</span>
+            <span>最近保存 {new Date(job.updatedAt).toLocaleString()}</span>
+          </div>
+          <details className="task-details">
+            <summary>任务详情</summary>
+            <p>{job.message}</p>
+            {job.snapshot?.warnings.map((warning) => (
+              <p key={warning}>{warning}</p>
+            ))}
+          </details>
+        </>
+      ) : (
+        <p className="secondary">选择生成语言、目录粒度和模型后，即可开始生成。</p>
+      )}
+    </section>
+  );
+}

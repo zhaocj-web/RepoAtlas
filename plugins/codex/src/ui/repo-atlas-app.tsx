@@ -238,23 +238,28 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     );
   return (
     <main className="atlas-app">
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          activeRoot.current = '';
-          setRoot('');
-        }}
-      >
-        ← 返回工作区
-      </button>
       {!project || !settings ? (
         <p role={error ? 'alert' : 'status'} className="notice">
           {error ?? '正在读取 Wiki…'}
+          {error && (
+            <button
+              type="button"
+              onClick={() => {
+                activeRoot.current = '';
+                setRoot('');
+              }}
+            >
+              返回工作区
+            </button>
+          )}
         </p>
       ) : (
         <WikiPanel
           key={root}
+          onBack={() => {
+            activeRoot.current = '';
+            setRoot('');
+          }}
           project={project}
           settings={settings}
           models={models}
