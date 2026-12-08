@@ -5,7 +5,7 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from '@modelcontextprotocol/ext-apps';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types';
 import { WorkspacePanel } from '@repo-atlas/ui';
 import type { WorkspacePanelState } from '@repo-atlas/ui';
 import { parseResult } from './parse-result.ts';
