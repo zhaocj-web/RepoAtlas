@@ -308,6 +308,18 @@
 - `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.38`，真实 Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.38.html`，HTML 为 6,604,692 字节。
 - 宿主界面的工具栏显示和正文引用点击尚待确认。
 
+### 0.3.39 更换 Codex 侧栏 RepoAtlas 图标
+
+- RepoAtlas 在 MCP 服务信息中声明浅色与深色两种罗盘图标，供 Codex 全局侧栏入口使用。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.39`。实际调用 Codex App Server 的 `mcpServerStatus/list`，确认已安装服务返回两个可解析的 SVG 图标，`open_workspaces` 仍注册为全局入口。
+- 侧栏实际渲染及主题切换尚待确认。
+
+### 0.3.40 移除 Wiki 页数与正文篇幅上限
+
+- 目录按项目内容规划页数，正文按主题展开。设置界面、生成提示词与校验移除页数、正文字符数和字节数的上限。页面 ID 重复仍会报错，正文引用继续核对源码快照。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.40`。实际调用 Codex App Server 的 `mcpServerStatus/list`，确认加载新版服务，`wiki_settings` 的参数定义已移除两项限制。
+- 尚未在宿主执行生成并验证超出旧上限的产物。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

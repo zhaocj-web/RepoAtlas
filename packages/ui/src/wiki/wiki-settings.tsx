@@ -24,7 +24,6 @@ const limits = [
     max: 1800000,
   },
   { key: 'totalTimeoutMs', label: '流水线总超时（毫秒）', min: 10000, max: 7200000 },
-  { key: 'maxPageBytes', label: '单页字节上限', min: 4096, max: 262144 },
   { key: 'agentJobTimeoutMs', label: 'Agent 任务超时（毫秒）', min: 60000, max: 7200000 },
   { key: 'keepJobs', label: '至少保留历史任务数', min: 1, max: 1000 },
   { key: 'keepRevisions', label: '至少保留 Wiki 版本数', min: 1, max: 100 },
@@ -246,20 +245,6 @@ export function WikiSettingsForm(props: WikiSettingsProps) {
                 }
               />
             ))}
-            <SettingRow title="最多页面">
-              <input
-                aria-label="最多页面"
-                type="number"
-                min={1}
-                max={64}
-                value={props.settings.maxPages}
-                onChange={(event) =>
-                  props.onChange({
-                    settings: { ...props.settings, maxPages: Number(event.target.value) },
-                  })
-                }
-              />
-            </SettingRow>
             <SettingRow
               title="排除规则"
               description="每行一条 .gitignore 规则，最多 200 条。"

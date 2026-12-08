@@ -23,7 +23,6 @@ export const settingsSchema = z
     language: z.enum(['zh', 'en']).default('zh'),
     granularity: z.enum(['standard', 'deep']).default('standard'),
     model: modelSelectionSchema.nullable().default(null),
-    maxPages: z.number().int().min(1).max(64).default(32),
     autoUpdate: z.boolean().default(false),
     autoExport: z.boolean().default(false),
     agentReference: z.boolean().default(true),
@@ -41,7 +40,6 @@ export const settingsSchema = z
     pageTimeoutMs: z.number().int().min(5000).max(3600000).default(600000),
     plannerAttemptTimeoutMs: z.number().int().min(60000).max(1800000).default(600000),
     totalTimeoutMs: z.number().int().min(10000).max(7200000).default(1800000),
-    maxPageBytes: z.number().int().min(4096).max(262144).default(32768),
     agentJobTimeoutMs: z.number().int().min(60000).max(7200000).default(7200000),
     stalledMinutes: z.number().int().min(1).max(240).default(30),
     keepJobs: z.number().int().min(1).max(1000).default(20),
@@ -83,7 +81,7 @@ export const outlineSchema = z
   .object({
     title: z.string(),
     description: z.string(),
-    pages: z.array(pagePlanSchema).min(1).max(64).readonly(),
+    pages: z.array(pagePlanSchema).min(1).readonly(),
     readingPaths: z
       .object({
         user: z.array(z.string()).readonly(),

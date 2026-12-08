@@ -5,7 +5,6 @@ import type {
   WikiModel,
   WikiOutline,
   WikiPage,
-  WikiSettings,
 } from './schema.ts';
 
 type ResolveModelParams = {
@@ -14,13 +13,11 @@ type ResolveModelParams = {
 };
 type ValidateOutlineParams = {
   readonly outline: WikiOutline;
-  readonly settings: WikiSettings;
   readonly snapshot: Snapshot;
 };
 type PageIssuesParams = {
   readonly content: string;
   readonly snapshot: Snapshot;
-  readonly maxPageBytes: number;
 };
 type CardValidParams = { readonly page: WikiPage; readonly snapshot: Snapshot };
 type ReferenceParams = { readonly pages: readonly WikiPage[]; readonly prompt: string };
@@ -69,8 +66,7 @@ export function resolveModel(params: ResolveModelParams): ModelSelection {
 export function validateOutline(params: ValidateOutlineParams): void {
   const pages = params.outline.pages;
   const ids = new Set(pages.map((page) => page.id));
-  if (pages.length > params.settings.maxPages || ids.size !== pages.length)
-    throw new Error('目录超过页数上限或包含重复页面。');
+  if (ids.size !== pages.length) throw new Error('目录包含重复的页面 ID。');
   for (const page of pages) {
     if (page.relatedPaths.some((path) => !params.snapshot.tree.includes(path)))
       throw new Error(`目录引用未知文件：${page.title}`);
@@ -93,13 +89,10 @@ export function validateOutline(params: ValidateOutlineParams): void {
   }
 }
 
-/** 机械校验正文上限和所有引用窗口；不能替代模型事实核验。 */
+/** 校验正文结构与源码引用窗口；事实核验由模型单独执行。 */
 export function pageIssues(params: PageIssuesParams): readonly string[] {
   const issues: string[] = [];
-  if (new TextEncoder().encode(params.content).length > params.maxPageBytes)
-    issues.push('正文超过字节上限。');
-  if (params.content.length < 800 || params.content.length > 8000)
-    issues.push('正文应在 800–8000 字符内。');
+  if (params.content.length < 800) issues.push('正文少于 800 字符。');
   if ((params.content.match(/^## /gm) ?? []).length > 12)
     issues.push('二级标题超过 12 个。');
   if (

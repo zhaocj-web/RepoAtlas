@@ -263,7 +263,6 @@ export class WikiEngine {
       const mechanical = pageIssues({
         content: draft.content,
         snapshot: params.snapshot,
-        maxPageBytes: params.settings.maxPageBytes,
       });
       const review = await this.request({
         schema: reviewSchema,
@@ -412,7 +411,7 @@ export class WikiEngine {
           timeoutMs: settings.plannerAttemptTimeoutMs,
           signal,
         }));
-      validateOutline({ outline, settings, snapshot });
+      validateOutline({ outline, snapshot });
       if (!initial.outline) {
         const frozen = [...snapshot.sources];
         for (const plan of outline.pages) {
