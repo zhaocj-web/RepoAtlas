@@ -320,6 +320,12 @@
 - `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.40`。实际调用 Codex App Server 的 `mcpServerStatus/list`，确认加载新版服务，`wiki_settings` 的参数定义已移除两项限制。
 - 尚未在宿主执行生成并验证超出旧上限的产物。
 
+### 0.3.41 优化 Markdown 预览
+
+- 调整正文标题、段落、代码块及源码引用的样式。宽表格在表格区域内横向滚动，Mermaid 图使用独立容器，Markdown 源文视图支持长行换行。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.41`。Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.41.html`，HTML 为 6,605,656 字节。
+- 宿主界面的明暗主题、窄窗滚动和图表渲染尚待视觉验收。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

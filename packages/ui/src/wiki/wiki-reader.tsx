@@ -307,16 +307,42 @@ export function WikiReader(props: WikiReaderProps) {
                             {props.children}
                           </h3>
                         ),
-                        code: (props) =>
-                          props.className === 'language-mermaid' &&
-                          typeof props.children === 'string' ? (
-                            <MermaidDiagram source={props.children} />
-                          ) : (
-                            <code className={props.className}>{props.children}</code>
-                          ),
+                        pre: (props) => {
+                          const code = props.node?.children[0];
+                          const classes =
+                            code?.type === 'element' && code.properties.className;
+                          if (
+                            code?.type === 'element' &&
+                            code.tagName === 'code' &&
+                            Array.isArray(classes) &&
+                            classes.includes('language-mermaid') &&
+                            code.children[0]?.type === 'text'
+                          )
+                            return (
+                              <div className="markdown-diagram">
+                                <MermaidDiagram source={code.children[0].value} />
+                              </div>
+                            );
+                          return <pre tabIndex={0}>{props.children}</pre>;
+                        },
+                        table: (props) => (
+                          <div
+                            className="markdown-table"
+                            role="region"
+                            aria-label="表格"
+                            tabIndex={0}
+                          >
+                            <table>{props.children}</table>
+                          </div>
+                        ),
                         a: (link) => (
                           <a
                             href={link.href}
+                            className={
+                              link.href?.startsWith('#source=')
+                                ? 'markdown-citation'
+                                : undefined
+                            }
                             onClick={(event) => {
                               if (!link.href?.startsWith('#source=')) return;
                               event.preventDefault();

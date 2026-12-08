@@ -316,26 +316,34 @@
 }
 .wiki-content {
   min-width: 0;
-  line-height: 1.9;
+  font-size: 13px;
+  line-height: 1.8;
   overflow-wrap: anywhere;
 }
 .wiki-content h1 {
   font-size: 22px;
   line-height: 1.45;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 .wiki-content h2 {
-  font-size: 16px;
-  margin: 24px 0 10px;
+  font-size: 17px;
+  margin: 28px 0 10px;
   scroll-margin-top: 16px;
 }
-.wiki-content h3 {
+.wiki-content :is(h3, h4, h5, h6) {
   font-size: 14px;
-  margin: 20px 0 8px;
+  margin: 18px 0 8px;
   scroll-margin-top: 16px;
 }
 .wiki-content p {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
+}
+.wiki-content :is(ul, ol) {
+  margin: 0 0 12px;
+  padding-inline-start: 1.5em;
+}
+.wiki-content li > :is(ul, ol) {
+  margin-block: 4px 0;
 }
 .wiki-content li {
   margin: 4px 0;
@@ -345,18 +353,26 @@
 }
 .wiki-content pre,
 .raw-markdown {
-  padding: 14px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
   border: 1px solid var(--wiki-line);
   border-radius: 8px;
   background: var(--wiki-surface);
   overflow: auto;
-  font-size: 11px;
-  line-height: 1.8;
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
   white-space: pre;
+}
+.wiki-content pre > code {
+  font: inherit;
+  overflow-wrap: normal;
 }
 .raw-markdown {
   max-width: 1000px;
   margin: 0 auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .wiki-content :not(pre) > code {
   font-size: 0.92em;
@@ -365,26 +381,67 @@
   background: var(--wiki-surface);
 }
 .wiki-content a {
-  color: inherit;
+  color: var(--color-text-link, light-dark(#285c9a, #a2c7ff));
   text-underline-offset: 3px;
 }
-.wiki-content table {
-  border-collapse: collapse;
-  display: block;
-  overflow: auto;
-  font-size: 11px;
-  margin-bottom: 16px;
+.wiki-content .markdown-citation {
+  font-family: monospace;
+  font-size: 0.9em;
 }
-.wiki-content :is(td, th) {
+.markdown-table,
+.markdown-diagram {
+  overflow: auto;
+  margin: 0 0 16px;
   border: 1px solid var(--wiki-line);
-  padding: 6px 8px;
+  border-radius: 8px;
+}
+.markdown-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.markdown-table :is(td, th) {
+  min-width: 72px;
+  border-bottom: 1px solid var(--wiki-line);
+  padding: 7px 10px;
+  vertical-align: top;
+}
+.markdown-table th:not([align]) {
   text-align: left;
 }
+.markdown-table thead,
+.markdown-table tbody tr:nth-child(even) {
+  background: var(--wiki-surface);
+}
+.markdown-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.wiki-content :is(pre, .markdown-table):focus-visible {
+  outline: 2px solid var(--wiki-text);
+  outline-offset: 2px;
+}
+.markdown-diagram {
+  padding: 12px;
+}
 .wiki-content blockquote {
-  margin-left: 0;
-  padding-left: 14px;
-  border-left: 2px solid var(--wiki-line);
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-inline-start: 2px solid var(--wiki-line);
+  background: var(--wiki-surface);
   color: var(--wiki-muted);
+}
+.wiki-content blockquote > :last-child {
+  margin-bottom: 0;
+}
+.wiki-content img {
+  max-width: 100%;
+  height: auto;
+}
+.wiki-content hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--wiki-line);
 }
 .mermaid-diagram {
   display: block;
