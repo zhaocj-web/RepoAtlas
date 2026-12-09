@@ -1,4 +1,3 @@
-import { pageTemplate } from './page-template.ts';
 import type { CoverageRequirement } from './page-template.ts';
 import type { CoverageCheck, PagePlan, Source, SourceRange, WikiPage } from './schema.ts';
 import { findSourceCitations } from './citations.ts';
@@ -18,11 +17,24 @@ type CiteRangeParams = {
 };
 type HasPageCoverageParams = { readonly page: WikiPage };
 
-/** 给模板要求和页面自己提出的问题分配稳定标识，供写作与核验共用。 */
+/** 只验收已确认的页面职责与问题，类型模板不再自动扩充本页范围。 */
 export function pageCoverage(params: PageCoverageParams): readonly CoverageRequirement[] {
   return [
-    ...pageTemplate({ type: params.page.type }).coverage,
     { id: 'reader-question', evidence: params.page.readerQuestion },
+    {
+      id: 'scope-boundary',
+      evidence: `用源码支撑本页范围内的结论：${params.page.scope}。${
+        params.page.delegatedTopics?.length
+          ? `以下问题只解释与本页的交接并链接负责页，不展开其内部细节：${params.page.delegatedTopics
+              .map((topic) => `${topic.question}（${topic.pageId}）`)
+              .join('；')}。`
+          : '不延伸到无源码依据的功能或其他页面的独立职责。'
+      }`,
+    },
+    ...params.page.sections.map((heading, index) => ({
+      id: `section-${index + 1}`,
+      evidence: `在本页 scope 内解释“${heading}”对应的实际行为或边界，并给出来源依据；交给其他页的问题仅说明交接。`,
+    })),
     ...(params.page.evidenceQuestions ?? []).map((item, index) => ({
       id: `q-${index + 1}`,
       evidence: item.question,
@@ -38,6 +50,12 @@ export function hasPageCoverage(params: HasPageCoverageParams): boolean {
       .map((check) => check.id),
   );
   return pageCoverage({ page: params.page.plan }).every((item) => covered.has(item.id));
+}
+
+/** 验收规则变化后保留正文，丢弃旧规则的通过标记和修订意见，重新核验。 */
+export function hasPageReviewRequirements(params: HasPageCoverageParams): boolean {
+  const reviewed = new Set(params.page.coverage?.map((check) => check.id));
+  return pageCoverage({ page: params.page.plan }).every((item) => reviewed.has(item.id));
 }
 
 /** 核验可指出正文引用中的具体行。相邻引用可共同覆盖连续的证据范围。 */
@@ -99,24 +117,5 @@ export function coverageIssues(params: CoverageIssuesParams): readonly string[] 
     )
       issues.push(`补充正文中的可点击证据：${requirement.evidence}`);
   }
-  const diagram = pageTemplate({ type: params.page.type }).diagram;
-  const blocks = [
-    ...params.content.matchAll(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm),
-  ];
-  if (
-    diagram &&
-    !blocks.some((block) => {
-      const lines = block[0].split('\n');
-      if (!/^(?:`{3,}|~{3,})mermaid\s*$/.test(lines[0]?.trim() ?? '')) return false;
-      const header = lines
-        .slice(1, -1)
-        .find((line) => line.trim() && !line.trim().startsWith('%%'));
-      const kind = header?.trim().split(/\s+/)[0];
-      return Boolean(
-        kind && diagram.types.includes(kind === 'graph' ? 'flowchart' : kind),
-      );
-    })
-  )
-    issues.push(`补充 Mermaid 图（${diagram.types.join(' / ')}）：${diagram.purpose}`);
   return issues;
 }

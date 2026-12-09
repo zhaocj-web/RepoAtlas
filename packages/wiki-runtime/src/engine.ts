@@ -6,7 +6,11 @@ import type { z } from 'zod';
 import {
   topicOutlineSchema,
   evidenceOutlineSchema,
-  outlineAdditionsSchema,
+  outlineRevisionSchema,
+  applyOutlineRevision,
+  retainPlannedPages,
+  pageContext,
+  repairOutlinePrompt,
   draftSchema,
   draftRevisionSchema,
   applyDraftEdits,
@@ -16,11 +20,13 @@ import {
   bindCardEvidence,
   numberedSources,
   reviewSchema,
+  articleReviewSchema,
   evidenceReviewSchema,
   sourceSelectionSchema,
   evidencePrompt,
   coverageIssues,
   hasPageCoverage,
+  hasPageReviewRequirements,
   planPrompt,
   outlineCoveragePrompt,
   groupSourcesForOutline,
@@ -51,6 +57,7 @@ import type {
   SectionBrief,
   Source,
   SourceRange,
+  PlanIssue,
 } from '@repo-atlas/wiki';
 import type { WikiStore } from './store.ts';
 import type { JobLogMessage } from './job-log.ts';
@@ -97,6 +104,7 @@ type IncludesEvidenceRangeParams = {
   readonly range: SourceRange;
 };
 type PageParams = PageTaskParams & {
+  readonly outline: WikiOutline;
   readonly plan: PagePlan;
   readonly settings: WikiSettings;
   readonly snapshot: Snapshot;
@@ -112,6 +120,7 @@ type CollectPageEvidenceParams = Pick<
   PageParams,
   | 'root'
   | 'plan'
+  | 'outline'
   | 'settings'
   | 'planner'
   | 'signal'
@@ -136,6 +145,7 @@ type PlanParams = WorkerParams & {
 };
 type ReviewOutlineParams = Omit<PlanParams, 'previous'> & {
   readonly outline: WikiOutline;
+  readonly resumeReview?: boolean;
 };
 type ReviewSourceGroupParams = ReviewOutlineParams & {
   readonly sources: readonly Source[];
@@ -150,6 +160,26 @@ type RequestParams<T> = {
   readonly timeoutMs: number;
   readonly signal: AbortSignal;
 };
+type PagePlanErrorParams = {
+  readonly issues: readonly PlanIssue[];
+  readonly sources: readonly Source[];
+};
+/** 把目录问题交还调度器，写作者不能并发修改整棵目录。 */
+class PagePlanError extends Error {
+  readonly issues: readonly PlanIssue[];
+  constructor(params: PagePlanErrorParams) {
+    super('源码取证发现页面规划需要校准。');
+    this.issues = params.issues.filter((issue) =>
+      issue.references.every(
+        (range) =>
+          range.startLine <= range.endLine &&
+          range.endLine - range.startLine <= 250 &&
+          includesEvidenceRange({ sources: params.sources, range }),
+      ),
+    );
+  }
+}
+
 const running = new Set(['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export']);
 const draftReviewIssue = '正文已保存，等待首次核验。';
 const cardReviewIssue = '知识卡片未通过证据核验，不参与自动引用。';
@@ -428,7 +458,7 @@ export class WikiEngine {
     });
     let sampled: readonly Source[];
     try {
-      sampled = await sampleOutlineSources(params);
+      sampled = params.resumeReview ? [] : await sampleOutlineSources(params);
     } catch (error) {
       if (params.signal.aborted || !(error instanceof Error)) throw error;
       this.recordOutlineReviewFailure({ root: params.root, error });
@@ -445,7 +475,20 @@ export class WikiEngine {
     const aliases = readSourceAliases({ sources: params.snapshot.sources });
     const groups = groupSourcesForOutline({ sources, capacity: 72 });
     let outline = params.outline;
+    const nextGroup = params.resumeReview
+      ? (this.options.store.read(params).job?.outlineReview?.nextGroup ?? 0)
+      : 0;
+    this.update({
+      root: params.root,
+      job: {
+        outline,
+        snapshot: { ...params.snapshot, sources },
+        snapshotPrepared: false,
+        outlineReview: { nextGroup, complete: false },
+      },
+    });
     for (const [index, group] of groups.entries()) {
+      if (index < nextGroup) continue;
       params.signal.throwIfAborted();
       if (groups.length > 1)
         this.update({
@@ -466,14 +509,23 @@ export class WikiEngine {
         dependencies,
         outline,
       });
+      this.update({
+        root: params.root,
+        job: { outline, outlineReview: { nextGroup: index + 1, complete: false } },
+      });
     }
-    const added = outline.pages.slice(params.outline.pages.length);
+    this.update({
+      root: params.root,
+      job: { outlineReview: { nextGroup: groups.length, complete: true } },
+    });
+    const originalIds = new Set(params.outline.pages.map((page) => page.id));
+    const added = outline.pages.filter((page) => !originalIds.has(page.id));
     if (added.length)
       this.update({
         root: params.root,
         job: { message: `目录复查补充 ${added.length} 个源码专题。` },
       });
-    const selectedPaths = new Set(added.flatMap((page) => page.relatedPaths));
+    const selectedPaths = new Set(outline.pages.flatMap((page) => page.relatedPaths));
     return {
       outline,
       snapshot: {
@@ -492,34 +544,33 @@ export class WikiEngine {
   ): Promise<WikiOutline> {
     const snapshot = { ...params.snapshot, sources: params.sources };
     try {
-      const additions = await this.request({
-        schema: outlineAdditionsSchema,
+      const revision = await this.request({
+        schema: outlineRevisionSchema,
         prompt: outlineCoveragePrompt({ ...params, snapshot }),
         model: params.model,
         timeoutMs: params.settings.plannerAttemptTimeoutMs,
         signal: params.signal,
       });
-      if (!additions.pages.length) return params.outline;
       const sourcePaths = new Set(params.sources.map((source) => source.path));
+      const existingIds = new Set(params.outline.pages.map((page) => page.id));
       if (
-        additions.pages.some(
-          (page) => !page.relatedPaths.some((path) => sourcePaths.has(path)),
+        revision.pages.some(
+          (page) =>
+            !existingIds.has(page.id) &&
+            !page.relatedPaths.some((path) => sourcePaths.has(path)),
         )
       )
-        throw new Error('补充专题缺少已读取的源码证据。');
+        throw new Error('补充专题缺少本组已读取的源码证据。');
       const pages = normalizeOutlineEvidence({
-        outline: { ...params.outline, pages: additions.pages },
+        outline: { ...params.outline, pages: revision.pages },
         settings: params.settings,
-        knownPaths: new Set([
-          ...sourcePaths,
-          ...params.dependencies.map((source) => source.path),
-        ]),
+        knownPaths: new Set(params.snapshot.tree),
       }).pages;
-      const outline = normalizeOutlineNavigation({
-        outline: { ...params.outline, pages: [...params.outline.pages, ...pages] },
+      return applyOutlineRevision({
+        outline: params.outline,
+        revision: outlineRevisionSchema.parse({ ...revision, pages }),
+        snapshot: params.snapshot,
       });
-      validateOutline({ outline, snapshot: params.snapshot, topicOnly: true });
-      return outline;
     } catch (error) {
       if (
         params.signal.aborted ||
@@ -544,6 +595,104 @@ export class WikiEngine {
     });
   }
 
+  /** 本批写作者全部结束后，原子校准目录并使受影响的正文和卡片失效。 */
+  private async repairPlanning(params: ReviewOutlineParams): Promise<WikiOutline> {
+    const job = this.options.store.read(params).job;
+    if (!job?.planningIssues?.length) return params.outline;
+    const attempts = job.planRepairCount ?? 0;
+    if (attempts >= 2)
+      throw new Error(
+        '目录校准已达到本任务两轮上限，仍有未解决的规划问题；已保留问题与检查点。',
+      );
+    const issues = job.planningIssues;
+    const sources = selectEvidence({
+      sources: params.snapshot.sources,
+      ranges: issues.flatMap((item) => item.issues.flatMap((issue) => issue.references)),
+      targets: [],
+    });
+    if (!sources.length) throw new Error('目录校准缺少冻结证据，已保留规划问题。');
+    if (
+      issues.some((item) =>
+        item.issues.some((issue) =>
+          issue.references.some((range) => !includesEvidenceRange({ sources, range })),
+        ),
+      )
+    )
+      throw new Error(
+        '目录校准材料超过本轮读取预算，部分问题尚未取得完整证据；已保留检查点。',
+      );
+    this.update({
+      root: params.root,
+      job: {
+        status: 'plan',
+        planRepairCount: attempts + 1,
+        message: `根据源码校准 ${issues.length} 个页面的职责（第 ${attempts + 1} 轮）。`,
+      },
+    });
+    const revision = await this.request({
+      schema: outlineRevisionSchema,
+      prompt: repairOutlinePrompt({ ...params, issues, sources }),
+      model: params.model,
+      timeoutMs: params.settings.plannerAttemptTimeoutMs,
+      signal: params.signal,
+    });
+    // 写作阶段仅使用冻结且实际可用的文件，禁止重新读取已经变化的工作树。
+    const available = new Set(params.snapshot.sources.map((source) => source.path));
+    if (
+      revision.pages.some((page) =>
+        page.relatedPaths.some((path) => !available.has(path)),
+      )
+    )
+      throw new Error('目录校准引用未冻结的文件，已保留原目录与问题。');
+    const outline = applyOutlineRevision({ ...params, revision });
+    const retained = retainPlannedPages({
+      before: params.outline,
+      after: outline,
+      pages: job.pages,
+    });
+    for (const issue of issues) {
+      const before = params.outline.pages.find((page) => page.id === issue.pageId);
+      const after = outline.pages.find((page) => page.id === issue.pageId);
+      if (
+        before &&
+        after &&
+        JSON.stringify(before) === JSON.stringify(after) &&
+        JSON.stringify(pageContext({ outline: params.outline, page: before })) ===
+          JSON.stringify(pageContext({ outline, page: after }))
+      )
+        throw new Error(`目录校准未解决页面“${before.title}”的范围问题，已保留检查点。`);
+    }
+    params.signal.throwIfAborted();
+    this.options.store.change({
+      root: params.root,
+      event: {
+        level: 'info',
+        message: `目录已校准，保留 ${retained.length} 篇未受影响正文；其余正文与卡片重新处理。`,
+      },
+      change: (state) => {
+        if (
+          state.job?.id !== job.id ||
+          !running.has(state.job.status) ||
+          !this.options.store.heartbeat(params)
+        )
+          throw new Error('任务已停止。');
+        return {
+          ...state,
+          job: {
+            ...state.job,
+            outline,
+            pages: retained,
+            planningIssues: [],
+            currentPages: [],
+            status: 'pages',
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      },
+    });
+    return outline;
+  }
+
   /** 按冻结文件目录为各节准备取证和写作计划。选择结果无效时仍使用符号线索。 */
   private async collectPageEvidence(params: CollectPageEvidenceParams) {
     const targets = params.plan.evidenceQuestions?.flatMap((item) => item.targets) ?? [];
@@ -563,6 +712,7 @@ export class WikiEngine {
         schema: sourceSelectionSchema,
         prompt: evidencePrompt({
           page: params.plan,
+          context: pageContext({ outline: params.outline, page: params.plan }),
           sources: params.sources,
           availableRanges: params.availableRanges.filter(
             (range) => !scopedPaths.has(range.path),
@@ -581,6 +731,14 @@ export class WikiEngine {
         !error.message.startsWith('模型返回')
       )
         throw error;
+    }
+    if (selection?.planIssues.length) {
+      const error = new PagePlanError({
+        issues: selection.planIssues,
+        sources: params.sources,
+      });
+      if (error.issues.length) throw error;
+      throw new Error('规划反馈缺少可核对的源码行段。');
     }
     const ranges = selection?.ranges ?? [];
     const requestedPaths = new Set(ranges.map((range) => range.path));
@@ -658,7 +816,10 @@ export class WikiEngine {
         }
       : null;
     const savedDraft =
-      pageQueueOrder({ page: params.checkpoint }) === 0 ? params.checkpoint : undefined;
+      params.checkpoint?.review === null &&
+      params.checkpoint.issues.includes(draftReviewIssue)
+        ? params.checkpoint
+        : undefined;
     let issues: readonly string[] = result?.issues ?? [];
     const technical = usesTechnicalEvidence({
       settings: params.settings,
@@ -719,6 +880,7 @@ export class WikiEngine {
         prompt: pagePrompt({
           settings: params.settings,
           page: params.plan,
+          context: pageContext({ outline: params.outline, page: params.plan }),
           snapshot: evidence,
           revisionIssues: issues,
           previousDraft,
@@ -818,6 +980,7 @@ export class WikiEngine {
         prompt: reviewPrompt({
           settings: params.settings,
           page: params.plan,
+          context: pageContext({ outline: params.outline, page: params.plan }),
           content: draft.content,
           sources,
           ...(technical ? { availableRanges: params.availableRanges } : {}),
@@ -829,13 +992,18 @@ export class WikiEngine {
       const review = technical
         ? await this.request({ ...reviewRequest, schema: evidenceReviewSchema })
         : {
-            ...(await this.request({ ...reviewRequest, schema: reviewSchema })),
+            ...(await this.request({ ...reviewRequest, schema: articleReviewSchema })),
             missingEvidence: [],
             missingRanges: [],
             missingSymbols: [],
             diagramOnly: false,
             coverage: [],
           };
+      if (review.planIssues.length) {
+        const error = new PagePlanError({ issues: review.planIssues, sources });
+        if (error.issues.length) throw error;
+        throw new Error('规划反馈缺少可核对的源码行段。');
+      }
       const missing = technical
         ? coverageIssues({
             page: params.plan,
@@ -1079,6 +1247,27 @@ export class WikiEngine {
       let outline = initial.outline;
       if (outline) {
         validateOutline({ outline, snapshot });
+        if (initial.outlineReview && !initial.outlineReview.complete) {
+          const planned = await this.reviewOutline({
+            ...params,
+            signal,
+            settings,
+            snapshot,
+            outline,
+            model: planner,
+            resumeReview: true,
+          });
+          outline = planned.outline;
+          snapshot = planned.snapshot;
+        }
+        if (initial.snapshotPrepared === false)
+          snapshot = await freezeSources({
+            root: params.root,
+            snapshot,
+            outline,
+            settings,
+            signal,
+          });
       } else {
         const planned = await this.plan({
           root: params.root,
@@ -1089,6 +1278,10 @@ export class WikiEngine {
           signal,
         });
         outline = planned.outline;
+        this.update({
+          ...params,
+          job: { outline, snapshot: planned.snapshot, snapshotPrepared: false },
+        });
         snapshot = await freezeSources({
           root: params.root,
           snapshot: planned.snapshot,
@@ -1102,275 +1295,356 @@ export class WikiEngine {
         job: {
           outline,
           snapshot,
+          snapshotPrepared: true,
           status: 'pages',
           message: `目录已规划，共 ${outline.pages.length} 篇。开始逐页写作与核验。`,
         },
       });
-      const checkpoints = new Map(initial.pages.map((page) => [page.plan.id, page]));
-      const pending = outline.pages.filter((plan) => {
-        const page = checkpoints.get(plan.id);
-        return (
-          !page?.verified ||
-          !page.card ||
-          (usesTechnicalEvidence({ page: plan, settings }) && !hasPageCoverage({ page }))
-        );
-      });
-      // 深度任务先补齐缺页，标准模式先接着核验初稿。已有核验结果的页面排在末尾。
-      pending.sort(
-        (a, b) =>
-          pageQueueOrder({
-            page: checkpoints.get(a.id),
-            granularity: settings.granularity,
-          }) -
+      for (;;) {
+        const roundJob = this.options.store.read(params).job;
+        if (!roundJob) throw new Error('缺少生成检查点。');
+        // 恢复时先处理已保存的规划问题，避免再按错误范围写正文。
+        if (roundJob.planningIssues?.length) {
+          outline = await this.repairPlanning({
+            ...params,
+            signal,
+            settings,
+            snapshot,
+            outline,
+            model: planner,
+          });
+          continue;
+        }
+        const roundOutline = outline;
+        const checkpoints = new Map(roundJob.pages.map((page) => [page.plan.id, page]));
+        const pending = roundOutline.pages.filter((plan) => {
+          const page = checkpoints.get(plan.id);
+          return (
+            !page?.verified ||
+            !page.card ||
+            (usesTechnicalEvidence({ page: plan, settings }) &&
+              !hasPageCoverage({ page }))
+          );
+        });
+        // 深度任务先补齐缺页，标准模式先接着核验初稿。已有核验结果的页面排在末尾。
+        pending.sort(
+          (a, b) =>
             pageQueueOrder({
-              page: checkpoints.get(b.id),
+              page: checkpoints.get(a.id),
               granularity: settings.granularity,
-            }) ||
-          Number(usesTechnicalEvidence({ page: b, settings })) -
-            Number(usesTechnicalEvidence({ page: a, settings })),
-      );
-      const queue: QueuedPage[] = pending.map((plan) => ({
-        plan,
-        readCheckpoint: false,
-      }));
-      let position = 0;
-      const failures: string[] = [];
-      const queuedRetries = new Set<string>();
-      const knownPaths = new Set(snapshot.tree);
-      const previousPaths = new Set(previous?.snapshot.tree);
-      const aliases = readSourceAliases({ sources: snapshot.sources });
-      const previousAliases = readSourceAliases({
-        sources: previous?.snapshot.sources ?? [],
-      });
-      const sourcesByPath = new Map(
-        snapshot.sources.map((source) => [source.path, source]),
-      );
-      const availableRanges = snapshot.sources.map((source) => ({
-        path: source.path,
-        startLine: source.startLine,
-        endLine: source.endLine,
-      }));
-      /** 并发工作者按检查点领取页面，失败页独立保留。 */
-      const worker = async (): Promise<void> => {
-        while (position < queue.length) {
-          signal.throwIfAborted();
-          const task = queue[position++];
-          if (!task) break;
-          const plan = task.plan;
+            }) -
+              pageQueueOrder({
+                page: checkpoints.get(b.id),
+                granularity: settings.granularity,
+              }) ||
+            Number(usesTechnicalEvidence({ page: b, settings })) -
+              Number(usesTechnicalEvidence({ page: a, settings })),
+        );
+        const queue: QueuedPage[] = pending.map((plan) => ({
+          plan,
+          readCheckpoint: false,
+        }));
+        let position = 0;
+        const failures: string[] = [];
+        const queuedRetries = new Set<string>();
+        const knownPaths = new Set(snapshot.tree);
+        const previousPaths = new Set(previous?.snapshot.tree);
+        const aliases = readSourceAliases({ sources: snapshot.sources });
+        const previousAliases = readSourceAliases({
+          sources: previous?.snapshot.sources ?? [],
+        });
+        const sourcesByPath = new Map(
+          snapshot.sources.map((source) => [source.path, source]),
+        );
+        const availableRanges = snapshot.sources.map((source) => ({
+          path: source.path,
+          startLine: source.startLine,
+          endLine: source.endLine,
+        }));
+        /** 并发工作者按检查点领取页面，失败页独立保留。 */
+        const worker = async (): Promise<void> => {
+          while (position < queue.length) {
+            signal.throwIfAborted();
+            if (this.options.store.read(params).job?.planningIssues?.length) break;
+            const task = queue[position++];
+            if (!task) break;
+            const plan = task.plan;
+            this.options.store.change({
+              ...params,
+              event: { level: 'info', message: `开始处理：${plan.title}` },
+              change: (state) => ({
+                ...state,
+                job: state.job
+                  ? {
+                      ...state.job,
+                      currentPages: [...state.job.currentPages, plan.title],
+                    }
+                  : null,
+              }),
+            });
+            let pageEvent: JobLogMessage | undefined;
+            try {
+              const plannedSources = snapshot.sources.filter((source) =>
+                plan.relatedPaths.includes(source.path),
+              );
+              const technical = usesTechnicalEvidence({ page: plan, settings });
+              const dependencies = technical
+                ? relatedSourcePaths({ sources: plannedSources, knownPaths, aliases })
+                : [];
+              const pagePaths = new Set([...plan.relatedPaths, ...dependencies]);
+              const pageSources = snapshot.sources.filter((source) =>
+                pagePaths.has(source.path),
+              );
+              const linkedPaths = new Set(
+                technical
+                  ? roundOutline.pages.flatMap((page) =>
+                      page.parentId === plan.id ||
+                      plan.relatedPageIds.includes(page.id) ||
+                      (plan.type === 'architecture' &&
+                        page.parentId !== null &&
+                        plan.relatedPageIds.includes(page.parentId))
+                        ? page.relatedPaths
+                        : [],
+                    )
+                  : [],
+              );
+              if (technical && plan.type === 'architecture') {
+                const sourcePaths = [...pagePaths, ...linkedPaths];
+                for (const source of snapshot.sources) {
+                  if (source.path === 'package.json') linkedPaths.add(source.path);
+                  if (!source.path.endsWith('/package.json')) continue;
+                  const directory = source.path.slice(0, -'package.json'.length);
+                  if (sourcePaths.some((path) => path.startsWith(directory)))
+                    linkedPaths.add(source.path);
+                }
+              }
+              const pageSnapshot = {
+                ...snapshot,
+                sources: [
+                  ...pageSources,
+                  ...snapshot.sources.filter(
+                    (source) =>
+                      linkedPaths.has(source.path) && !pagePaths.has(source.path),
+                  ),
+                ],
+              };
+              const old =
+                initial.mode === 'update' &&
+                previous?.settings.language === settings.language
+                  ? previous.pages.find(
+                      (page) =>
+                        page.plan.id === plan.id &&
+                        JSON.stringify(page.plan) === JSON.stringify(plan) &&
+                        JSON.stringify(
+                          pageContext({ outline: previous.outline, page: page.plan }),
+                        ) ===
+                          JSON.stringify(
+                            pageContext({ outline: roundOutline, page: plan }),
+                          ),
+                    )
+                  : undefined;
+              const previousSources = previous?.snapshot.sources ?? [];
+              const citedPaths =
+                technical && old
+                  ? new Set([
+                      ...sourceCitations({
+                        content: old.content,
+                        sources: previousSources,
+                      }).map((citation) => citation.path),
+                      ...(old.card?.evidence.map((item) => item.path) ?? []),
+                    ])
+                  : [];
+              const unchanged =
+                old?.verified &&
+                (!technical || hasPageCoverage({ page: old })) &&
+                pageSources.every((source) =>
+                  previous?.snapshot.sources.some(
+                    (item) => item.path === source.path && item.hash === source.hash,
+                  ),
+                ) &&
+                [...citedPaths].every((path) => {
+                  const source = sourcesByPath.get(path);
+                  return (
+                    source &&
+                    previousSources.some(
+                      (item) => item.path === source.path && item.hash === source.hash,
+                    )
+                  );
+                }) &&
+                pageSources.length === pagePaths.size &&
+                (!technical ||
+                  relatedSourcePaths({
+                    sources: plannedSources,
+                    knownPaths: previousPaths,
+                    aliases: previousAliases,
+                  }).every((path) => pagePaths.has(path)));
+              const savedCheckpoint = task.readCheckpoint
+                ? this.options.store
+                    .read(params)
+                    .job?.pages.find((page) => page.plan.id === plan.id)
+                : checkpoints.get(plan.id);
+              const checkpoint =
+                savedCheckpoint &&
+                technical &&
+                savedCheckpoint.review !== null &&
+                !hasPageReviewRequirements({ page: savedCheckpoint })
+                  ? {
+                      ...savedCheckpoint,
+                      verified: false,
+                      review: null,
+                      card: null,
+                      coverage: [],
+                      issues: [draftReviewIssue],
+                    }
+                  : savedCheckpoint;
+              const page = unchanged
+                ? old
+                : await this.page({
+                    ...params,
+                    signal,
+                    jobId: initial.id,
+                    plan,
+                    outline: roundOutline,
+                    settings,
+                    snapshot: pageSnapshot,
+                    repairSources: snapshot.sources,
+                    availableRanges,
+                    writer,
+                    planner,
+                    verifier,
+                    draftOnly:
+                      settings.granularity === 'deep' &&
+                      !task.readCheckpoint &&
+                      !checkpoint,
+                    checkpoint:
+                      checkpoint &&
+                      (!checkpoint.verified ||
+                        !technical ||
+                        hasPageCoverage({ page: checkpoint }))
+                        ? checkpoint
+                        : undefined,
+                  });
+              if (page.draftEvidence && page.review === null) {
+                queue.push({ plan, readCheckpoint: true });
+                continue;
+              }
+              const needsReview = !page.verified || !page.card;
+              const outcome = unchanged
+                ? '已复用'
+                : needsReview
+                  ? '已保存，有待核验事项'
+                  : '已保存并通过核验';
+              this.savePage({
+                ...params,
+                signal,
+                jobId: initial.id,
+                page,
+                event: {
+                  level: needsReview ? 'warning' : 'info',
+                  message: `${outcome}：${plan.title}`,
+                },
+              });
+            } catch (error) {
+              if (signal.aborted) throw error;
+              if (error instanceof PagePlanError) {
+                this.options.store.change({
+                  ...params,
+                  event: { level: 'warning', message: `等待目录校准：${plan.title}` },
+                  change: (state) => {
+                    if (
+                      state.job?.id !== initial.id ||
+                      !running.has(state.job.status) ||
+                      !this.options.store.heartbeat(params)
+                    )
+                      throw new Error('任务已停止。');
+                    return {
+                      ...state,
+                      job: {
+                        ...state.job,
+                        planningIssues: [
+                          ...(state.job.planningIssues ?? []).filter(
+                            (item) => item.pageId !== plan.id,
+                          ),
+                          { pageId: plan.id, issues: error.issues },
+                        ],
+                        pages: state.job.pages.map((page) =>
+                          page.plan.id === plan.id
+                            ? { ...page, verified: false, card: null }
+                            : page,
+                        ),
+                      },
+                    };
+                  },
+                });
+                continue;
+              }
+              if (error instanceof Error && /登录、权限或配额/.test(error.message)) {
+                local.abort(error);
+                throw error;
+              }
+              if (
+                (error instanceof ModelCallTimeoutError ||
+                  error instanceof ModelCallExitError) &&
+                !queuedRetries.has(plan.id)
+              ) {
+                queuedRetries.add(plan.id);
+                queue.push({ plan, readCheckpoint: true });
+                pageEvent = {
+                  level: 'warning',
+                  message: `${plan.title}：${error.message.replace(/。$/, '')}，已排到本轮末尾重试。`,
+                };
+              } else {
+                const message = `${plan.title}：${error instanceof Error ? error.message : '生成失败'}`;
+                failures.push(message);
+                pageEvent = { level: 'error', message };
+              }
+            } finally {
+              if (signal.reason !== lostLease)
+                this.options.store.change({
+                  ...params,
+                  ...(pageEvent ? { event: pageEvent } : {}),
+                  change: (state) => ({
+                    ...state,
+                    job: state.job
+                      ? {
+                          ...state.job,
+                          currentPages: state.job.currentPages.filter(
+                            (title) => title !== plan.title,
+                          ),
+                        }
+                      : null,
+                  }),
+                });
+            }
+          }
+        };
+        const results = await Promise.allSettled(
+          Array.from(
+            { length: settings.collaboration === 'single' ? 1 : settings.concurrency },
+            worker,
+          ),
+        );
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure?.status === 'rejected') throw failure.reason;
+        signal.throwIfAborted();
+        const job = this.options.store.read(params).job;
+        if (!job?.snapshot || !job.outline) throw new Error('缺少生成检查点。');
+        if (job.planningIssues?.length) continue;
+        if (failures.length) {
           this.options.store.change({
             ...params,
-            event: { level: 'info', message: `开始处理：${plan.title}` },
-            change: (state) => ({
-              ...state,
-              job: state.job
-                ? { ...state.job, currentPages: [...state.job.currentPages, plan.title] }
-                : null,
-            }),
+            change: (state) => ({ ...state, blockedHead: snapshot.head }),
           });
-          let pageEvent: JobLogMessage | undefined;
-          try {
-            const plannedSources = snapshot.sources.filter((source) =>
-              plan.relatedPaths.includes(source.path),
-            );
-            const technical = usesTechnicalEvidence({ page: plan, settings });
-            const dependencies = technical
-              ? relatedSourcePaths({ sources: plannedSources, knownPaths, aliases })
-              : [];
-            const pagePaths = new Set([...plan.relatedPaths, ...dependencies]);
-            const pageSources = snapshot.sources.filter((source) =>
-              pagePaths.has(source.path),
-            );
-            const linkedPaths = new Set(
-              technical
-                ? outline.pages.flatMap((page) =>
-                    page.parentId === plan.id ||
-                    plan.relatedPageIds.includes(page.id) ||
-                    (plan.type === 'architecture' &&
-                      page.parentId !== null &&
-                      plan.relatedPageIds.includes(page.parentId))
-                      ? page.relatedPaths
-                      : [],
-                  )
-                : [],
-            );
-            if (technical && plan.type === 'architecture') {
-              const sourcePaths = [...pagePaths, ...linkedPaths];
-              for (const source of snapshot.sources) {
-                if (source.path === 'package.json') linkedPaths.add(source.path);
-                if (!source.path.endsWith('/package.json')) continue;
-                const directory = source.path.slice(0, -'package.json'.length);
-                if (sourcePaths.some((path) => path.startsWith(directory)))
-                  linkedPaths.add(source.path);
-              }
-            }
-            const pageSnapshot = {
-              ...snapshot,
-              sources: [
-                ...pageSources,
-                ...snapshot.sources.filter(
-                  (source) => linkedPaths.has(source.path) && !pagePaths.has(source.path),
-                ),
-              ],
-            };
-            const old =
-              initial.mode === 'update' &&
-              previous?.settings.language === settings.language
-                ? previous.pages.find(
-                    (page) =>
-                      page.plan.id === plan.id &&
-                      JSON.stringify(page.plan) === JSON.stringify(plan),
-                  )
-                : undefined;
-            const previousSources = previous?.snapshot.sources ?? [];
-            const citedPaths =
-              technical && old
-                ? new Set([
-                    ...sourceCitations({
-                      content: old.content,
-                      sources: previousSources,
-                    }).map((citation) => citation.path),
-                    ...(old.card?.evidence.map((item) => item.path) ?? []),
-                  ])
-                : [];
-            const unchanged =
-              old?.verified &&
-              (!technical || hasPageCoverage({ page: old })) &&
-              pageSources.every((source) =>
-                previous?.snapshot.sources.some(
-                  (item) => item.path === source.path && item.hash === source.hash,
-                ),
-              ) &&
-              [...citedPaths].every((path) => {
-                const source = sourcesByPath.get(path);
-                return (
-                  source &&
-                  previousSources.some(
-                    (item) => item.path === source.path && item.hash === source.hash,
-                  )
-                );
-              }) &&
-              pageSources.length === pagePaths.size &&
-              (!technical ||
-                relatedSourcePaths({
-                  sources: plannedSources,
-                  knownPaths: previousPaths,
-                  aliases: previousAliases,
-                }).every((path) => pagePaths.has(path)));
-            const checkpoint = task.readCheckpoint
-              ? this.options.store
-                  .read(params)
-                  .job?.pages.find((page) => page.plan.id === plan.id)
-              : checkpoints.get(plan.id);
-            const page = unchanged
-              ? old
-              : await this.page({
-                  ...params,
-                  signal,
-                  jobId: initial.id,
-                  plan,
-                  settings,
-                  snapshot: pageSnapshot,
-                  repairSources: snapshot.sources,
-                  availableRanges,
-                  writer,
-                  planner,
-                  verifier,
-                  draftOnly:
-                    settings.granularity === 'deep' &&
-                    !task.readCheckpoint &&
-                    !checkpoint,
-                  checkpoint:
-                    checkpoint &&
-                    (!checkpoint.verified ||
-                      !technical ||
-                      hasPageCoverage({ page: checkpoint }))
-                      ? checkpoint
-                      : undefined,
-                });
-            if (page.draftEvidence && page.review === null) {
-              queue.push({ plan, readCheckpoint: true });
-              continue;
-            }
-            const needsReview = !page.verified || !page.card;
-            const outcome = unchanged
-              ? '已复用'
-              : needsReview
-                ? '已保存，有待核验事项'
-                : '已保存并通过核验';
-            this.savePage({
-              ...params,
-              signal,
-              jobId: initial.id,
-              page,
-              event: {
-                level: needsReview ? 'warning' : 'info',
-                message: `${outcome}：${plan.title}`,
-              },
-            });
-          } catch (error) {
-            if (signal.aborted) throw error;
-            if (error instanceof Error && /登录、权限或配额/.test(error.message)) {
-              local.abort(error);
-              throw error;
-            }
-            if (
-              (error instanceof ModelCallTimeoutError ||
-                error instanceof ModelCallExitError) &&
-              !queuedRetries.has(plan.id)
-            ) {
-              queuedRetries.add(plan.id);
-              queue.push({ plan, readCheckpoint: true });
-              pageEvent = {
-                level: 'warning',
-                message: `${plan.title}：${error.message.replace(/。$/, '')}，已排到本轮末尾重试。`,
-              };
-            } else {
-              const message = `${plan.title}：${error instanceof Error ? error.message : '生成失败'}`;
-              failures.push(message);
-              pageEvent = { level: 'error', message };
-            }
-          } finally {
-            if (signal.reason !== lostLease)
-              this.options.store.change({
-                ...params,
-                ...(pageEvent ? { event: pageEvent } : {}),
-                change: (state) => ({
-                  ...state,
-                  job: state.job
-                    ? {
-                        ...state.job,
-                        currentPages: state.job.currentPages.filter(
-                          (title) => title !== plan.title,
-                        ),
-                      }
-                    : null,
-                }),
-              });
-          }
+          this.update({
+            ...params,
+            job: { status: 'partial', message: failures.join('\n') },
+          });
+          return;
         }
-      };
-      const results = await Promise.allSettled(
-        Array.from(
-          { length: settings.collaboration === 'single' ? 1 : settings.concurrency },
-          worker,
-        ),
-      );
-      const failure = results.find((result) => result.status === 'rejected');
-      if (failure?.status === 'rejected') throw failure.reason;
-      signal.throwIfAborted();
-      const job = this.options.store.read(params).job;
-      if (!job?.snapshot || !job.outline) throw new Error('缺少生成检查点。');
-      if (failures.length) {
-        this.options.store.change({
-          ...params,
-          change: (state) => ({ ...state, blockedHead: snapshot.head }),
-        });
-        this.update({
-          ...params,
-          job: { status: 'partial', message: failures.join('\n') },
-        });
-        return;
+        break;
       }
+      const job = this.options.store.read(params).job;
+      if (!job?.snapshot) throw new Error('缺少生成检查点。');
       const manifest = {
         revision: randomUUID(),
         createdAt: new Date().toISOString(),

@@ -635,6 +635,19 @@
 - 统一程序校验、覆盖检查、来源整理和阅读器的源码引用解析。RN「热更新与恢复」曾把包含空格的完整路径误判为文件名片段；新版引用保留原始路径且忽略代码围栏内的文本。通过已安装的 `wiki_source` 读回 `docs/2026-11-25 CodePush 下次启动更新修复.md` 第 24–38 行。
 - `pnpm check`、安装及 Codex App Server 界面资源加载通过。用已安装的 `wiki_status` 确认 PC 当前数据包含 24 篇已有正文、2 篇正在写首稿和 100 篇待写，可覆盖目录的三种状态。桌面端的实际点击与显示仍待核对。
 
+### 0.3.90 目录职责修订与恢复（2026-12-09）
+
+- `pnpm check`、`git diff --check` 和 `pnpm install:codex` 通过，安装版本为 0.3.90。新启动真实 Codex App Server，以临时配置加载安装目录中的 MCP 插件，并将 Wiki 存储指向独立临时目录。宿主默认不会转发该存储环境变量；首次隔离检查发现已有任务后立即退出，未修改已有设置或任务。
+- 通过宿主调用 `wiki_models`、`wiki_settings`、`wiki_generate`、`wiki_control` 和 `wiki_status`，仅对已登记 RepoAtlas 根目录中的 `packages/core` 进行中文深度生成。自动更新、自动导出和自动引用均关闭。实际目录包含 5 篇、9 条职责委托；源码分组复查完成，快照准备状态已保存。暂停后恢复保留同一任务 ID、完整目录和复查进度。
+- 已安装的 `ui://repo-atlas/workspaces-0.3.90.html` 资源可读。首篇「工作区规范化流程」已保存，通过 `wiki_source` 读回其全部 13 处源码引用。该页仍等待首次独立核验；验证任务已暂停，未发布 Wiki。未修改登记工作区或其他生成任务。
+- 本轮小样本没有触发写作阶段的规划反馈，自动校准后的并发重排、合并重定向、受影响正文及卡片失效、两轮校准上限尚未经过真实生成验收；不据此认定大项目已达到 Qoder 的覆盖和质量。
+
+### 0.3.91 页面模板与职责验收（2026-12-09）
+
+- 类型模板改为候选章节与候选问题。实际覆盖清单来自页面读者问题、范围与职责委托、正式章节和取证问题；不再按类型强制追踪额外链路、补失败章节或添加 Mermaid 图。保留源码引用检查，已有图仍接受事实核验。
+- `pnpm check` 和 `pnpm install:codex` 通过。新启动真实 Codex App Server，已读取安装版本 0.3.91 的界面资源，并在上一轮独立 Wiki 存储恢复同一 5 篇目录的任务，未更改用户的其他任务。
+- 新增保存「工作区 API 与类型契约」草稿，其全部 17 处引用经安装后的 `wiki_source` 读回。任务已暂停，未发布。实际生成尚未进入新版覆盖清单的独立核验，旧核验结果失效、按页逐项验收和无图页面通过核验的行为仍待实测，不将首稿保存视为完整验收。
+
 ## DeepSeek Harness
 
 - 0.1.0 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。
@@ -662,3 +675,15 @@
 - pc_worker_ts 在与 Qoder 相同的 `9c2c0ecd` 提交上规划了 158 篇，Qoder 基线为 67 篇。RepoAtlas 首轮达到 1800 秒总时限，通过修复后的 Host 恢复同一任务，保留已保存的 11 篇和 48 篇目录。
 - rn_worker_new 达到同样的时限后恢复同一任务，140 篇目录和 12 篇正文保留。RepoAtlas 的「包分层与公开入口」恢复后保存了 5 处章节修订及核验结果，状态为已核验。三项目均继续生成。
 - pc_worker_ts 的「系统架构」首稿包含 4 张 Mermaid 图，51 处源码引用均能经 `wiki_source` 读回。它把启动装配、域名改写和运行边界放进架构主线。Qoder 同提交的「架构设计与全局基础设施」与「应用启动链路与生命周期」分别展开全局设施和启动阶段，排障、性能及版本条件更详细。DSH 专项正文仍在生成。
+
+### 0.2.3 目录职责修订与恢复（2026-12-09）
+
+- 创建独立 Web 验证配置 `repo-atlas-plan-023`，使用 `dsh plugin --profile repo-atlas-plan-023 add "link:$PWD/plugins/deepseek/dist" --offline` 安装 0.2.3，安装完成后新启动真实 DSH Web Host。Wiki 存储为 `/tmp/repo-atlas-plan-023-data`，未重启已有桌面及其他验证宿主。
+- 通过宿主认证后的 RPC 调用 `list_workspaces`、`wiki_models`、`wiki_status`，返回三个原有登记工作区、四个宿主模型，并确认 Wiki 存储为空。随后用 `wiki_settings`、`wiki_generate`、`wiki_control` 仅对 RepoAtlas 的 `packages/core` 做中文深度生成，关闭自动更新、自动导出和自动引用。
+- 初始目录为 8 篇、21 条职责委托；分组复查后仍为 8 篇，职责委托变为 23 条，实际应用了已有页面的修订。暂停后恢复保留同一任务 ID、完整目录及已完成的分组进度。首篇「包架构与导出边界」已保存，其全部 15 处引用均经宿主 `wiki_source` 读回。验证任务已暂停，草稿等待首次独立核验，未发布 Wiki。
+- 本轮未验收桌面界面、新目录的完整正文质量，以及写作反馈触发的自动校准和并发重排；与 Codex 0.3.90 共用实现的静态检查已通过。
+
+### 0.2.4 页面模板与职责验收（2026-12-09）
+
+- 使用 `dsh plugin --profile repo-atlas-plan-023 add "link:$PWD/plugins/deepseek/dist" --offline` 更新独立验证配置，安装包版本为 0.2.4。安装后重新启动真实 DSH Web Host，使用原独立 Wiki 存储。
+- 经认证 RPC 调用 `list_workspaces`、`wiki_models` 和 `wiki_status` 均成功，原暂停任务仍可读取。本轮未启动 DSH 生成，模板变更后的正文与核验行为尚未在 DSH 实测；只读验证后已关闭本轮宿主。

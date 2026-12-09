@@ -6,8 +6,8 @@ type CoverageRequirement = {
 };
 
 type PageTemplate = {
-  readonly sections: readonly string[];
-  readonly coverage: readonly CoverageRequirement[];
+  readonly suggestedSections: readonly string[];
+  readonly considerations: readonly CoverageRequirement[];
   readonly diagram?: {
     readonly types: readonly string[];
     readonly purpose: string;
@@ -20,23 +20,23 @@ type TechnicalPageParams = {
   readonly page: Pick<PagePlan, 'type' | 'parentId'>;
 };
 
-// 目录提纲源自 dsh-repowiki（MIT），交付要求由 RepoAtlas 定义。
+// 目录提纲源自 dsh-repowiki（MIT）。类型仅提供候选问题，验收要求来自具体页面计划。
 const templates: Record<PagePlan['type'], PageTemplate> = {
   overview: {
-    sections: ['项目价值与边界', '核心能力与工作方式', '阅读路线'],
-    coverage: [],
+    suggestedSections: ['项目价值与边界', '核心能力与工作方式', '阅读路线'],
+    considerations: [],
   },
   quickstart: {
-    sections: ['前置条件', '安装与启用', '首次操作和预期结果', '失败如何定位'],
-    coverage: [],
+    suggestedSections: ['前置条件', '安装与启用', '首次操作和预期结果', '失败如何定位'],
+    considerations: [],
   },
   guide: {
-    sections: ['适用场景', '操作与预期效果', '配置与边界', '常见失败处理'],
-    coverage: [],
+    suggestedSections: ['适用场景', '操作与预期效果', '配置与边界', '常见失败处理'],
+    considerations: [],
   },
   developer: {
-    sections: ['开发前提', '构建或调试链路', '关键文件与产物', '验证和失败定位'],
-    coverage: [
+    suggestedSections: ['开发前提', '构建或调试链路', '关键文件与产物', '验证和失败定位'],
+    considerations: [
       { id: 'entry', evidence: '真实命令、运行目录、先决条件及实际调用的脚本入口。' },
       {
         id: 'artifacts',
@@ -55,14 +55,14 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   architecture: {
-    sections: [
+    suggestedSections: [
       '系统边界',
       '模块分工',
       '入口与跨模块调用',
       '数据流和异常传播',
       '修改入口',
     ],
-    coverage: [
+    considerations: [
       {
         id: 'dependencies',
         evidence:
@@ -75,7 +75,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
       },
       {
         id: 'failure',
-        evidence: '至少追踪一个真实失败分支到调用方看到的结果，并指出修改入口。',
+        evidence:
+          '若本页负责失败传播，追踪源码中实际存在的分支到调用方看到的结果，并指出修改入口。',
       },
     ],
     diagram: {
@@ -84,8 +85,13 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   module: {
-    sections: ['职责与对外契约', '入口与实现链路', '可对照的行为示例', '失败与修改入口'],
-    coverage: [
+    suggestedSections: [
+      '职责与对外契约',
+      '入口与实现链路',
+      '可对照的行为示例',
+      '失败与修改入口',
+    ],
+    considerations: [
       { id: 'entry', evidence: '标明公开调用入口、承接数据的类型和具体实现函数。' },
       {
         id: 'chain',
@@ -108,8 +114,13 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   api: {
-    sections: ['入口与权限', '参数与响应契约', '成功和失败样例', '调用方的后续处理'],
-    coverage: [
+    suggestedSections: [
+      '入口与权限',
+      '参数与响应契约',
+      '成功和失败样例',
+      '调用方的后续处理',
+    ],
+    considerations: [
       {
         id: 'contract',
         evidence: '按接口列出调用名、参数类型、必填项与默认值，以及真实响应字段。',
@@ -126,8 +137,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     ],
   },
   data: {
-    sections: ['数据结构与约束', '读写入口', '生命周期与复用', '异常和兼容'],
-    coverage: [
+    suggestedSections: ['数据结构与约束', '读写入口', '生命周期与复用', '异常和兼容'],
+    considerations: [
       {
         id: 'contract',
         evidence:
@@ -150,8 +161,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   workflow: {
-    sections: ['触发入口', '正常路径', '状态与并发边界', '失败、取消和恢复'],
-    coverage: [
+    suggestedSections: ['触发入口', '正常路径', '状态与并发边界', '失败、取消和恢复'],
+    considerations: [
       {
         id: 'chain',
         evidence: '从触发命令或方法追到主要阶段，逐个说明输入、执行动作和输出。',
@@ -173,21 +184,22 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   config: {
-    sections: ['配置来源和默认值', '优先级与生效时机', '示例及无效值处理'],
-    coverage: [
+    suggestedSections: ['配置来源和默认值', '优先级与生效时机', '示例及无效值处理'],
+    considerations: [
       {
         id: 'defaults',
         evidence: '依据默认值、校验入口或覆盖顺序列出影响行为的配置项。',
       },
       {
         id: 'example',
-        evidence: '说明两个典型选择的可观察结果，以及无效值或不适用时的处理。',
+        evidence:
+          '依据实际支持的配置选择说明可观察结果，以及源码中的无效值或不适用处理。',
       },
     ],
   },
   security: {
-    sections: ['权限与信任边界', '具体检查点', '拒绝路径与数据流向'],
-    coverage: [
+    suggestedSections: ['权限与信任边界', '具体检查点', '拒绝路径与数据流向'],
+    considerations: [
       {
         id: 'checks',
         evidence: '定位允许、拒绝的判定条件和实际检查入口，交代拒绝后如何返回。',
@@ -199,8 +211,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     ],
   },
   testing: {
-    sections: ['运行命令', '静态和实际验证', '验收动作与覆盖边界'],
-    coverage: [
+    suggestedSections: ['运行命令', '静态和实际验证', '验收动作与覆盖边界'],
+    considerations: [
       { id: 'commands', evidence: '列出源码和记录支持的检查命令、环境及覆盖面。' },
       {
         id: 'verification',
@@ -209,8 +221,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     ],
   },
   ops: {
-    sections: ['命令与前提', '构建、安装或交付链路', '产物位置', '验收与排障'],
-    coverage: [
+    suggestedSections: ['命令与前提', '构建、安装或交付链路', '产物位置', '验收与排障'],
+    considerations: [
       { id: 'chain', evidence: '从真实命令或脚本入口追踪到各交付步骤和产物路径。' },
       {
         id: 'handoff',
@@ -229,11 +241,11 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   troubleshooting: {
-    sections: ['常见现象', '按证据区分原因', '处理与恢复后的结果'],
-    coverage: [
+    suggestedSections: ['常见现象', '按证据区分原因', '处理与恢复后的结果'],
+    considerations: [
       {
         id: 'diagnosis',
-        evidence: '从至少一个具体异常现象追到对应状态、错误分支或日志条件。',
+        evidence: '从本页负责的具体异常现象追到对应状态、错误分支或日志条件。',
       },
       {
         id: 'recovery',
@@ -246,8 +258,8 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
     },
   },
   extension: {
-    sections: ['扩展点与入口', '处理步骤与适配契约', '限制和验证'],
-    coverage: [
+    suggestedSections: ['扩展点与入口', '处理步骤与适配契约', '限制和验证'],
+    considerations: [
       { id: 'entry', evidence: '给出真实接口、实现位置和需保留的依赖及数据契约。' },
       {
         id: 'verification',
@@ -257,12 +269,12 @@ const templates: Record<PagePlan['type'], PageTemplate> = {
   },
 };
 
-/** 为规划、写作和核验提供同一套页面交付要求。 */
+/** 提供类型的选题与表达参考，不直接作为每页的强制验收清单。 */
 export function pageTemplate(params: PageTemplateParams): PageTemplate {
   return templates[params.type];
 }
 
-/** 规划者只需要各类型的覆盖要求及对应图表用途。 */
+/** 规划者按证据与页面职责挑选候选问题，再形成各页的明确计划。 */
 export function planningPageTypes() {
   return Object.fromEntries(
     Object.entries(templates)
@@ -270,7 +282,7 @@ export function planningPageTypes() {
       .map(([type, template]) => [
         type,
         {
-          coverage: template.coverage.map((item) => item.evidence),
+          considerations: template.considerations.map((item) => item.evidence),
           diagram: template.diagram?.purpose,
         },
       ]),
@@ -281,7 +293,7 @@ export function planningPageTypes() {
 export function usesTechnicalEvidence(params: TechnicalPageParams): boolean {
   if (params.settings.granularity !== 'deep') return false;
   if (params.page.type === 'developer' && params.page.parentId === null) return false;
-  return pageTemplate({ type: params.page.type }).coverage.length > 0;
+  return pageTemplate({ type: params.page.type }).considerations.length > 0;
 }
 
 export type { CoverageRequirement };

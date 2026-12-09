@@ -21,7 +21,7 @@ export const modelSchema = z
 export const settingsSchema = z
   .object({
     language: z.enum(['zh', 'en']).default('zh'),
-    granularity: z.enum(['standard', 'deep']).default('standard'),
+    granularity: z.enum(['standard', 'deep']).default('deep'),
     model: modelSelectionSchema.nullable().default(null),
     autoUpdate: z.boolean().default(false),
     autoExport: z.boolean().default(false),
@@ -93,6 +93,12 @@ export const pagePlanSchema = z
     sections: z.array(z.string()).min(1).readonly(),
     relatedPaths: z.array(z.string()).min(1).max(24).readonly(),
     relatedPageIds: z.array(z.string()).readonly(),
+    delegatedTopics: z
+      .array(
+        z.object({ question: z.string().min(1).max(400), pageId: z.string() }).readonly(),
+      )
+      .readonly()
+      .optional(),
     evidenceQuestions: evidenceQuestionsSchema.optional(),
   })
   .readonly();
@@ -112,6 +118,7 @@ export const outlineSchema = z
   .readonly();
 const topicPagePlanSchema = pagePlanSchema.unwrap().extend({
   type: pageTypeSchema.exclude(['guide', 'developer']),
+  delegatedTopics: pagePlanSchema.unwrap().shape.delegatedTopics.unwrap(),
 });
 
 /** 标准目录不请求取证问题，旧任务和发布版本仍按原类型解析。 */
@@ -145,10 +152,17 @@ export const evidenceOutlineSchema = topicOutlineSchema
     pages: z.array(evidencePagePlanSchema).min(1).readonly(),
   })
   .readonly();
-/** 深度目录复查只返回确有证据的补充页，允许没有遗漏。 */
-export const outlineAdditionsSchema = z
-  .object({ pages: z.array(evidencePagePlanSchema).readonly() })
+/** 目录修订统一描述增补、职责修改与合并，允许无需调整。 */
+export const outlineRevisionSchema = z
+  .object({
+    pages: z.array(evidencePagePlanSchema).readonly(),
+    merges: z
+      .array(z.object({ fromId: z.string(), intoId: z.string() }).readonly())
+      .readonly(),
+    readingPaths: outlineSchema.unwrap().shape.readingPaths.nullable(),
+  })
   .readonly();
+export type OutlineRevision = z.infer<typeof outlineRevisionSchema>;
 export const snapshotSchema = z
   .object({
     tree: z.array(z.string()).readonly(),
@@ -212,6 +226,28 @@ const sourceRangeSchema = z
   .readonly();
 export type SourceRange = z.infer<typeof sourceRangeSchema>;
 
+const planIssueSchema = z
+  .object({
+    kind: z.enum(['unsupported-premise', 'overlap', 'missing-topic']),
+    description: z.string().min(1).max(1000),
+    references: z.array(sourceRangeSchema).min(1).max(6).readonly(),
+  })
+  .readonly();
+export type PlanIssue = z.infer<typeof planIssueSchema>;
+export const articleReviewSchema = reviewSchema
+  .unwrap()
+  .extend({
+    planIssues: z.array(planIssueSchema).max(6).readonly(),
+  })
+  .readonly();
+const planningIssueSchema = z
+  .object({
+    pageId: z.string(),
+    issues: z.array(planIssueSchema).min(1).max(6).readonly(),
+  })
+  .readonly();
+export type PlanningIssue = z.infer<typeof planningIssueSchema>;
+
 const sectionBriefSchema = z
   .object({
     heading: z.string().min(1),
@@ -225,6 +261,7 @@ export const sourceSelectionSchema = z
   .object({
     ranges: z.array(sourceRangeSchema).max(16).readonly(),
     sections: z.array(sectionBriefSchema).readonly(),
+    planIssues: z.array(planIssueSchema).max(6).readonly(),
   })
   .readonly();
 
@@ -245,7 +282,8 @@ export const evidenceReviewSchema = reviewSchema
     missingRanges: z.array(sourceRangeSchema).max(6).readonly(),
     missingSymbols: z.array(z.string().trim().min(1).max(100)).max(6).readonly(),
     diagramOnly: z.boolean(),
-    coverage: z.array(coverageCheckSchema).max(16).readonly(),
+    coverage: z.array(coverageCheckSchema).readonly(),
+    planIssues: z.array(planIssueSchema).max(6).readonly(),
   })
   .readonly();
 export const pageSchema = z
@@ -257,7 +295,7 @@ export const pageSchema = z
     review: reviewSchema.nullable(),
     verified: z.boolean(),
     issues: z.array(z.string()).readonly(),
-    coverage: z.array(coverageCheckSchema).max(16).readonly().optional(),
+    coverage: z.array(coverageCheckSchema).readonly().optional(),
     draftEvidence: z.array(sourceRangeSchema).readonly().optional(),
   })
   .readonly();
@@ -310,6 +348,13 @@ export const jobSchema = z
     message: z.string(),
     currentPages: z.array(z.string()).readonly(),
     attemptedHead: z.string().nullable(),
+    planningIssues: z.array(planningIssueSchema).readonly().optional(),
+    planRepairCount: z.number().int().nonnegative().optional(),
+    outlineReview: z
+      .object({ nextGroup: z.number().int().nonnegative(), complete: z.boolean() })
+      .readonly()
+      .optional(),
+    snapshotPrepared: z.boolean().optional(),
     logs: z.array(wikiJobLogSchema).max(wikiJobLogLimit).readonly().default([]),
   })
   .readonly();

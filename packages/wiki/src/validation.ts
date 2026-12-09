@@ -130,6 +130,12 @@ export function validateOutline(params: ValidateOutlineParams): void {
       throw new Error(`取证线索引用了页面范围外的文件：${page.title}`);
     if (page.relatedPageIds.some((id) => !ids.has(id) || id === page.id))
       throw new Error('关联页面无效。');
+    if (
+      page.delegatedTopics?.some(
+        (topic) => !ids.has(topic.pageId) || topic.pageId === page.id,
+      )
+    )
+      throw new Error(`页面职责引用无效：${page.title}`);
     let parent = page.parentId;
     const seen = new Set([page.id]);
     while (parent !== null && !checkedAncestors.has(parent)) {
