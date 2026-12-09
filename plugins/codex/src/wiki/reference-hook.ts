@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { realpath } from 'node:fs/promises';
 import { referenceContext } from '@repo-atlas/wiki';
 import { WikiStore } from './store.ts';
-import { readSources } from './scanner.ts';
+import { sourceUnchanged } from './scanner.ts';
 
 type ReferenceHookParams = { readonly directory: string };
 
@@ -39,17 +39,15 @@ export async function referenceHook(params: ReferenceHookParams): Promise<void> 
         ),
       ),
     ];
-    const current = await readSources({ root, paths, signal: AbortSignal.timeout(3000) });
+    const signal = AbortSignal.timeout(3000);
+    const unchanged = new Set<string>();
+    for (const path of paths.slice(0, 24)) {
+      const source = state.manifest.snapshot.sources.find((item) => item.path === path);
+      if (source && (await sourceUnchanged({ root, source, signal })))
+        unchanged.add(path);
+    }
     const pages = eligible.filter((page) =>
-      page.card?.evidence.every((evidence) =>
-        current.some(
-          (source) =>
-            source.path === evidence.path &&
-            source.hash ===
-              state.manifest?.snapshot.sources.find((item) => item.path === source.path)
-                ?.hash,
-        ),
-      ),
+      page.card?.evidence.every((evidence) => unchanged.has(evidence.path)),
     );
     const context = referenceContext({ pages, prompt: input.prompt });
     if (context)

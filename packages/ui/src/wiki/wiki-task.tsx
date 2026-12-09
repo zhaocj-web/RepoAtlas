@@ -1,4 +1,4 @@
-import type { WikiJob } from '@repo-atlas/wiki';
+import type { WikiJob, WikiJobLog } from '@repo-atlas/wiki';
 import type { WikiAction } from './types.ts';
 
 type WikiTaskProps = {
@@ -21,6 +21,34 @@ export const wikiTaskStages: Readonly<Record<string, string>> = {
   failed: '生成失败',
   interrupted: '等待恢复',
 };
+type WikiTaskLogProps = { readonly entries: readonly WikiJobLog[] };
+
+/** 最新记录靠前，轮询更新时可直接查看任务阶段和页面结果。 */
+function WikiTaskLog(props: WikiTaskLogProps) {
+  return (
+    <section className="task-log" aria-label="任务日志">
+      <h3>任务日志</h3>
+      {props.entries.length ? (
+        <ol className="task-log-list" aria-label="任务记录，最新在前" tabIndex={0}>
+          {[...props.entries].reverse().map((entry) => (
+            <li key={entry.id} data-level={entry.level}>
+              <time dateTime={entry.at} title={new Date(entry.at).toLocaleString()}>
+                {new Date(entry.at).toLocaleTimeString([], { hour12: false })}
+              </time>
+              <span>
+                {entry.level === 'warning' && <span className="sr-only">警告：</span>}
+                {entry.level === 'error' && <span className="sr-only">错误：</span>}
+                {entry.message}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="secondary">本轮暂无日志记录。</p>
+      )}
+    </section>
+  );
+}
 
 /** 任务摘要使用实际页面计数；未完成的核验结果始终明确显示。 */
 export function WikiTask(props: WikiTaskProps) {
@@ -85,6 +113,7 @@ export function WikiTask(props: WikiTaskProps) {
             <span>模型 {job.settings.model?.model ?? 'Codex 默认'}</span>
             <span>最近保存 {new Date(job.updatedAt).toLocaleString()}</span>
           </div>
+          <WikiTaskLog entries={job.logs} />
           <details className="task-details">
             <summary>任务详情</summary>
             <p>{job.message}</p>

@@ -26,14 +26,13 @@ type BindCardParams = { readonly draft: CardDraft; readonly snapshot: Snapshot }
 /** 引用原文由宿主按行号截取，模型只选择证据窗口，不让模型复写源码。 */
 export function bindCardEvidence(params: BindCardParams): WikiPage['card'] {
   const evidence = params.draft.evidence.map((item) => {
-    const source = params.snapshot.sources.find((source) => source.path === item.path);
-    if (
-      !source ||
-      item.startLine < source.startLine ||
-      item.endLine > source.endLine ||
-      item.endLine < item.startLine
-    )
-      return null;
+    const source = params.snapshot.sources.find(
+      (source) =>
+        source.path === item.path &&
+        item.startLine >= source.startLine &&
+        item.endLine <= source.endLine,
+    );
+    if (!source || item.endLine < item.startLine) return null;
     const quote = source.text
       .split('\n')
       .slice(item.startLine - source.startLine, item.endLine - source.startLine + 1)
@@ -70,6 +69,12 @@ export function validateOutline(params: ValidateOutlineParams): void {
   for (const page of pages) {
     if (page.relatedPaths.some((path) => !params.snapshot.tree.includes(path)))
       throw new Error(`目录引用未知文件：${page.title}`);
+    if (
+      page.evidenceQuestions?.some((item) =>
+        item.targets.some((target) => !page.relatedPaths.includes(target.path)),
+      )
+    )
+      throw new Error(`取证线索引用了页面范围外的文件：${page.title}`);
     if (page.relatedPageIds.some((id) => !ids.has(id) || id === page.id))
       throw new Error('关联页面无效。');
     let parent = page.parentId;
@@ -130,14 +135,13 @@ export function cardValid(params: CardValidParams): boolean {
   return (
     params.page.card !== null &&
     params.page.card.evidence.every((evidence) => {
-      const source = params.snapshot.sources.find((item) => item.path === evidence.path);
-      if (
-        !source ||
-        evidence.startLine < source.startLine ||
-        evidence.endLine > source.endLine ||
-        evidence.endLine < evidence.startLine
-      )
-        return false;
+      const source = params.snapshot.sources.find(
+        (item) =>
+          item.path === evidence.path &&
+          evidence.startLine >= item.startLine &&
+          evidence.endLine <= item.endLine,
+      );
+      if (!source || evidence.endLine < evidence.startLine) return false;
       const quote = source.text
         .split('\n')
         .slice(

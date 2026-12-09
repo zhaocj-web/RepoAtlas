@@ -4,10 +4,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { projectSchema, settingsSchema } from '@repo-atlas/wiki';
 import type { WikiProject } from '@repo-atlas/wiki';
+import { recordJobLog } from './job-log.ts';
+import type { JobLogMessage } from './job-log.ts';
 
 export type StoreParams = { readonly directory: string };
 type RootParams = { readonly root: string };
-type ChangeParams = RootParams & { readonly change: (state: WikiProject) => WikiProject };
+type ChangeParams = RootParams & {
+  readonly change: (state: WikiProject) => WikiProject;
+  readonly event?: JobLogMessage;
+};
 type LeaseParams = RootParams & { readonly owner: string };
 
 /** 插件私有数据库；事务隔离多个 MCP 实例，不接触宿主项目数据库。 */
@@ -49,7 +54,19 @@ export class WikiStore {
   change(params: ChangeParams): WikiProject {
     this.database.exec('BEGIN IMMEDIATE');
     try {
-      const state = projectSchema.parse(params.change(this.read(params)));
+      const previous = this.read(params);
+      const next = params.change(previous);
+      const state = projectSchema.parse({
+        ...next,
+        job:
+          next.job &&
+          recordJobLog({
+            previous: previous.job,
+            job: next.job,
+            at: new Date().toISOString(),
+            ...(params.event ? { event: params.event } : {}),
+          }),
+      });
       this.database
         .prepare(
           'INSERT INTO wiki_projects(root,data) VALUES(?,?) ON CONFLICT(root) DO UPDATE SET data=excluded.data',

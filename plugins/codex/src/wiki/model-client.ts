@@ -204,7 +204,23 @@ export class CodexModelClient {
         });
         child.stdin.end(params.prompt);
       });
-      return params.schema.parse(JSON.parse(await readFile(output, 'utf8')));
+      const response = await readFile(output, 'utf8');
+      let value: unknown;
+      try {
+        value = JSON.parse(response);
+      } catch {
+        throw new Error('模型返回的结果不是有效 JSON。');
+      }
+      const parsed = params.schema.safeParse(value);
+      if (!parsed.success) {
+        const fields = parsed.error.issues
+          .slice(0, 3)
+          .map((issue) => issue.path.join('.'))
+          .filter(Boolean);
+        const context = fields.length ? `（${fields.join('、')}）` : '';
+        throw new Error(`模型返回的结果不符合预期结构${context}。`);
+      }
+      return parsed.data;
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

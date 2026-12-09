@@ -5,7 +5,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
 import type { Ignore } from 'ignore';
-import type { Snapshot, Source } from '@repo-atlas/wiki';
+import type { Snapshot, Source, WikiOutline, WikiSettings } from '@repo-atlas/wiki';
+import { usesTechnicalEvidence } from '@repo-atlas/wiki';
 
 const execute = promisify(execFile);
 const skipped = new Set([
@@ -91,6 +92,25 @@ type ReadSourcesParams = {
   readonly root: string;
   readonly paths: readonly string[];
   readonly signal: AbortSignal;
+  readonly expanded?: boolean;
+  readonly byteBudget?: number;
+};
+type FreezeSourcesParams = {
+  readonly root: string;
+  readonly snapshot: Snapshot;
+  readonly outline: WikiOutline;
+  readonly settings: WikiSettings;
+  readonly signal: AbortSignal;
+};
+type VerifySourceParams = {
+  readonly root: string;
+  readonly source: Source;
+  readonly signal: AbortSignal;
+};
+type ReadPrefixParams = {
+  readonly root: string;
+  readonly path: string;
+  readonly byteLimit: number;
 };
 type SafePathParams = { readonly root: string; readonly path: string };
 type DigestParams = { readonly text: string };
@@ -135,29 +155,64 @@ export async function safeSourcePath(params: SafePathParams): Promise<string> {
   return absolute;
 }
 
-/** 精选文本材料限制为 24 个文件、每文件 64 KiB、合计 240 KiB。 */
+/** 打开已校验的普通文件，仅从开头读取有界字节。 */
+async function readPrefix(
+  params: ReadPrefixParams,
+): Promise<{ readonly data: Buffer; readonly size: number } | null> {
+  const absolute = await safeSourcePath(params);
+  const info = await lstat(absolute);
+  if (!info.isFile() || info.size > 8 * 1024 * 1024) return null;
+  const { open } = await import('node:fs/promises');
+  const file = await open(absolute, 'r');
+  try {
+    const buffer = Buffer.alloc(Math.min(params.byteLimit, info.size));
+    const { bytesRead } = await file.read(buffer);
+    return { data: buffer.subarray(0, bytesRead), size: info.size };
+  } finally {
+    await file.close();
+  }
+}
+
+/** 按已冻结的材料范围检查现有文件，兼容扩展快照与历史快照。 */
+export async function sourceUnchanged(params: VerifySourceParams): Promise<boolean> {
+  params.signal.throwIfAborted();
+  const byteLimit = Buffer.byteLength(params.source.text);
+  const prefix = await readPrefix({
+    root: params.root,
+    path: params.source.path,
+    byteLimit,
+  });
+  return (
+    prefix !== null &&
+    (params.source.truncated || prefix.size === byteLimit) &&
+    digest({ text: prefix.data.toString('utf8') }) === params.source.hash
+  );
+}
+
+/** 按标准或深度预算冻结材料，截断时保留完整行。 */
 export async function readSources(params: ReadSourcesParams): Promise<readonly Source[]> {
   const sources: Source[] = [];
-  let budget = 240 * 1024;
+  const fileLimit = (params.expanded ? 256 : 64) * 1024;
+  let budget = Math.min(
+    (params.expanded ? 768 : 240) * 1024,
+    params.byteBudget ?? Infinity,
+  );
   for (const path of [...new Set(params.paths)].slice(0, 24)) {
     params.signal.throwIfAborted();
-    const absolute = await safeSourcePath({ root: params.root, path });
-    const info = await lstat(absolute);
-    if (!info.isFile() || info.size > 8 * 1024 * 1024) continue;
-    const { open } = await import('node:fs/promises');
-    const file = await open(absolute, 'r');
-    let data: Buffer;
-    try {
-      const buffer = Buffer.alloc(Math.min(64 * 1024, budget, info.size));
-      const result = await file.read(buffer);
-      data = buffer.subarray(0, result.bytesRead);
-    } finally {
-      await file.close();
+    if (budget < 1024) break;
+    const prefix = await readPrefix({
+      root: params.root,
+      path,
+      byteLimit: Math.min(fileLimit, budget),
+    });
+    if (!prefix || prefix.data.includes(0)) continue;
+    let text = prefix.data.toString('utf8');
+    const truncated = prefix.data.length < prefix.size;
+    if (truncated) {
+      const lastLine = text.lastIndexOf('\n');
+      if (lastLine < 0) continue;
+      text = text.slice(0, lastLine);
     }
-    if (data.includes(0)) continue;
-    let text = data.toString('utf8');
-    const truncated = data.length < info.size;
-    if (truncated) text = text.slice(0, text.lastIndexOf('\n'));
     if (!text) continue;
     budget -= Buffer.byteLength(text);
     sources.push({
@@ -168,9 +223,67 @@ export async function readSources(params: ReadSourcesParams): Promise<readonly S
       endLine: text.split('\n').length,
       truncated,
     });
-    if (budget < 1024) break;
   }
   return sources;
+}
+
+/** 写作前冻结计划引用的材料，深度模式优先读取技术页的符号所在文件。 */
+export async function freezeSources(params: FreezeSourcesParams): Promise<Snapshot> {
+  const frozen = new Map(params.snapshot.sources.map((source) => [source.path, source]));
+  const expanded = new Set<string>();
+  const warnings = [...params.snapshot.warnings];
+  let budget = 8 * 1024 * 1024;
+  const technical = params.outline.pages.filter((page) =>
+    usesTechnicalEvidence({ page, settings: params.settings }),
+  );
+  const priority = new Set(technical.map((page) => page.id));
+  const order = [
+    ...technical,
+    ...params.outline.pages.filter((page) => !priority.has(page.id)),
+  ];
+  for (const page of order) {
+    const expand = priority.has(page.id);
+    if (expand && budget < 1024) {
+      warnings.push('深度取证达到全局读取预算，部分文件仅保留初始材料。');
+      continue;
+    }
+    const targets =
+      page.evidenceQuestions?.flatMap((item) =>
+        item.targets.map((target) => target.path),
+      ) ?? [];
+    const paths = [...new Set([...targets, ...page.relatedPaths])].filter((path) => {
+      const before = frozen.get(path);
+      return !before || (expand && before.truncated && !expanded.has(path));
+    });
+    const sources = await readSources({
+      root: params.root,
+      paths,
+      signal: params.signal,
+      expanded: expand,
+      ...(expand ? { byteBudget: budget } : {}),
+    });
+    for (const source of sources) {
+      if (expand) {
+        expanded.add(source.path);
+        budget -= Buffer.byteLength(source.text);
+      }
+      const before = frozen.get(source.path);
+      if (before && !source.text.startsWith(before.text)) {
+        warnings.push(`扫描后文件发生变化，沿用初始快照：${source.path}`);
+        continue;
+      }
+      if (!before || source.endLine >= before.endLine) frozen.set(source.path, source);
+    }
+  }
+  const sources = [...frozen.values()];
+  return {
+    ...params.snapshot,
+    sources,
+    warnings: [...new Set(warnings)],
+    fingerprint: digest({
+      text: JSON.stringify(sources.map((source) => [source.path, source.hash])),
+    }),
+  };
 }
 
 /** 有界遍历已选工作区，继承 .gitignore，排除凭证和生成目录。 */

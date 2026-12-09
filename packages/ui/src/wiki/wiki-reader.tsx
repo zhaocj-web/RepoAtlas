@@ -154,6 +154,12 @@ export function WikiReader(props: WikiReaderProps) {
     job: props.job,
   });
   const pages = reader.entries;
+  const pendingDirectory =
+    props.job &&
+    !props.job.outline &&
+    ['queued', 'scan', 'plan'].includes(props.job.status)
+      ? props.job
+      : null;
   const entry = pages.find((item) => item.plan.id === props.selected && item.page);
   const page = entry?.page;
   const visible = pages.filter((page) =>
@@ -210,6 +216,12 @@ export function WikiReader(props: WikiReaderProps) {
           </div>
         </div>
         <nav aria-label="Wiki 页面目录">
+          {pendingDirectory && (
+            <div className="directory-loading" role="status">
+              <span className="directory-spinner" aria-hidden="true" />
+              <span>{pendingDirectory.message}</span>
+            </div>
+          )}
           {query ? (
             <ul>
               {visible.map((item) => (
@@ -231,9 +243,9 @@ export function WikiReader(props: WikiReaderProps) {
               depth={1}
             />
           )}
-          {visible.length === 0 && (
+          {visible.length === 0 && !pendingDirectory && (
             <p className="directory-empty">
-              {pages.length ? '没有匹配的页面' : '目录将在规划完成后显示'}
+              {pages.length ? '没有匹配的页面' : '目录尚未生成'}
             </p>
           )}
         </nav>

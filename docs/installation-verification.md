@@ -326,6 +326,30 @@
 - `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.41`。Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.41.html`，HTML 为 6,605,656 字节。
 - 宿主界面的明暗主题、窄窗滚动和图表渲染尚待视觉验收。
 
+### 0.3.42 深度 Wiki 按问题取证
+
+- 深度模式的技术页规划包含开发问题与源码符号。写作从冻结快照选择带原行号的源码行段，核验可要求补读同一快照，并用已有草稿进行一次修订。API、流程、数据及排障等页面采用各自的写作与核验要求。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.42`。Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.42.html`，HTML 为 6,606,137 字节。通过 Codex 的 `wiki_source` 工具成功读取现有任务冻结的 `README.md` 第 124–126 行。
+- 未改动已有生成任务。尚未在新任务验证规划取证、补读修订及三篇技术专题的成稿质量。
+
+### 0.3.43 修复取证线索导致目录规划失败
+
+- 目录校验前移除导览页多余的取证线索，技术页只保留已列入该页相关文件的线索。目录结构本身不合法时，向规划模型反馈具体原因并重试一次。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.43`，Codex App Server 成功读取新版 UI 资源。通过加载新版的 Codex App Server 实际调用 `wiki_status` 与 `wiki_generate` 的 `resume`，原失败任务通过目录校验并进入写作，规划了 40 篇，其中 32 篇保留技术取证线索，未发现超出各页范围的线索。
+- 恢复沿用原任务检查点。记录时任务仍在写作，整轮生成结果尚待确认。
+
+### 0.3.44 在 Wiki 左侧显示目录规划进度
+
+- 排队、读取源码或规划目录且本轮目录尚未就绪时，左侧目录显示加载图标和当前任务消息。目录就绪、任务暂停或失败后结束加载提示。增量规划期间已有目录仍可浏览。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.44`，Codex App Server 成功读取 `ui://repo-atlas/workspaces-0.3.44.html`，HTML 为 6,606,919 字节。
+- 宿主中从规划状态切换到目录列表的视觉效果尚待确认。
+
+### 0.3.45 显示 Wiki 生成任务日志
+
+- 管理页的生成任务显示带时间的阶段变化、逐页处理结果及失败原因。每轮保留最近 240 条，与检查点一同持久化，恢复时继续追加。旧任务兼容空日志。
+- `pnpm check` 通过。通过 `pnpm install:codex` 安装 `0.3.45`。Codex App Server 确认加载新版并读取包含日志界面的 UI 资源。实际调用 `wiki_status`，已运行的旧版任务可正常读取并返回空日志列表。
+- 现有生成任务继续运行。新版写入日志和界面展示尚待实际任务验收。
+
 ## DeepSeek Harness
 
 - 尝试命令：`dsh plugin --profile desktop add 'link:<本仓库>/plugins/deepseek/dist' --offline`。

@@ -47,6 +47,22 @@ export const settingsSchema = z
     olderThanDays: z.number().int().min(1).max(3650).default(30),
   })
   .readonly();
+const evidenceTargetSchema = z
+  .object({ path: z.string().min(1), symbol: z.string().trim().min(1).max(120) })
+  .readonly();
+const evidenceQuestionsSchema = z
+  .array(
+    z
+      .object({
+        question: z.string().min(1).max(400),
+        targets: z.array(evidenceTargetSchema).min(1).max(4).readonly(),
+      })
+      .readonly(),
+  )
+  .max(6)
+  .readonly();
+export type EvidenceTarget = z.infer<typeof evidenceTargetSchema>;
+
 export const pagePlanSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
@@ -75,6 +91,7 @@ export const pagePlanSchema = z
     sections: z.array(z.string()).min(2).max(6).readonly(),
     relatedPaths: z.array(z.string()).min(1).max(24).readonly(),
     relatedPageIds: z.array(z.string()).readonly(),
+    evidenceQuestions: evidenceQuestionsSchema.optional(),
   })
   .readonly();
 export const outlineSchema = z
@@ -99,6 +116,21 @@ export const sourceSchema = z
     startLine: z.number().int().positive(),
     endLine: z.number().int().positive(),
     truncated: z.boolean(),
+  })
+  .readonly();
+/** 新目录提供有界的取证线索，旧目录仍可按原结构读取。 */
+export const evidenceOutlineSchema = outlineSchema
+  .unwrap()
+  .extend({
+    pages: z
+      .array(
+        pagePlanSchema
+          .unwrap()
+          .extend({ evidenceQuestions: evidenceQuestionsSchema })
+          .readonly(),
+      )
+      .min(1)
+      .readonly(),
   })
   .readonly();
 export const snapshotSchema = z
@@ -145,6 +177,10 @@ export const reviewSchema = z
     issues: z.array(z.string()).max(8).readonly(),
   })
   .readonly();
+export const evidenceReviewSchema = reviewSchema
+  .unwrap()
+  .extend({ missingEvidence: z.array(evidenceTargetSchema).max(6).readonly() })
+  .readonly();
 export const pageSchema = z
   .object({
     plan: pagePlanSchema,
@@ -166,6 +202,17 @@ export const manifestSchema = z
     snapshot: snapshotSchema,
   })
   .readonly();
+export const wikiJobLogLimit = 240;
+const wikiJobLogSchema = z
+  .object({
+    id: z.number().int().positive(),
+    at: z.string(),
+    level: z.enum(['info', 'warning', 'error']),
+    message: z.string().max(500),
+  })
+  .readonly();
+export type WikiJobLog = z.infer<typeof wikiJobLogSchema>;
+
 export const jobSchema = z
   .object({
     id: z.string(),
@@ -194,6 +241,7 @@ export const jobSchema = z
     message: z.string(),
     currentPages: z.array(z.string()).readonly(),
     attemptedHead: z.string().nullable(),
+    logs: z.array(wikiJobLogSchema).max(wikiJobLogLimit).readonly().default([]),
   })
   .readonly();
 export const projectSchema = z
