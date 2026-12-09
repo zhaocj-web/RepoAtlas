@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
+import type { ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { WikiJob, WikiManifest } from '@repo-atlas/wiki';
+import { findSourceCitations } from '@repo-atlas/wiki';
 import { createReaderState } from './reader-state.ts';
 import type { WikiReaderEntry } from './reader-state.ts';
 import { wikiTaskStages } from './wiki-task.tsx';
@@ -22,23 +25,18 @@ type WikiReaderProps = {
   readonly onManage: () => void;
 };
 type ContentParams = { readonly content: string };
+type WikiCodeBlockProps = ExtraProps & { readonly children?: ReactNode };
+type WikiTableProps = { readonly children?: ReactNode };
 type DirectoryProps = {
   readonly pages: readonly WikiReaderEntry[];
   readonly parent: string | null;
   readonly selected: string;
   readonly onSelect: WikiReaderProps['onSelect'];
-  readonly depth: number;
 };
 
 /** 提取正文中不重复的行号引用，供工具栏统计。 */
 function citations(params: ContentParams) {
-  const entries = [
-    ...params.content.matchAll(/([\w./@+\-\u4e00-\u9fff]+):L(\d+)(?:-L?(\d+))?/g),
-  ].map((match) => ({
-    path: match[1] ?? '',
-    startLine: Number(match[2]),
-    endLine: Number(match[3] ?? match[2]),
-  }));
+  const entries = findSourceCitations(params);
   return entries.filter(
     (entry, index) =>
       entries.findIndex(
@@ -50,12 +48,49 @@ function citations(params: ContentParams) {
   );
 }
 
-/** 将段落内行号引用变为只读快照入口，不执行模型生成的 HTML。 */
+/** 将行号引用变为只读快照入口，不执行模型生成的 HTML。 */
 function linkedContent(params: ContentParams): string {
-  return params.content.replace(
-    /`([\w./@+\-\u4e00-\u9fff]+):L(\d+)(?:-L?(\d+))?`/g,
-    (_match, path: string, start: string, end: string | undefined) =>
-      `[${path}:L${start}-L${end ?? start}](#source=${encodeURIComponent(path)}&start=${start}&end=${end ?? start})`,
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const citation of findSourceCitations(params)) {
+    const target = new URLSearchParams({
+      source: citation.path,
+      start: String(citation.startLine),
+      end: String(citation.endLine),
+    });
+    const label = citation.text.slice(1, -1).replace(/[[\]\\]/g, '\\$&');
+    parts.push(params.content.slice(cursor, citation.offset), `[${label}](#${target})`);
+    cursor = citation.offset + citation.text.length;
+  }
+  parts.push(params.content.slice(cursor));
+  return parts.join('');
+}
+
+/** 保持代码块组件身份稳定，让任务状态轮询复用已经绘制的图表。 */
+function WikiCodeBlock(props: WikiCodeBlockProps) {
+  const code = props.node?.children[0];
+  const classes = code?.type === 'element' && code.properties.className;
+  if (
+    code?.type === 'element' &&
+    code.tagName === 'code' &&
+    Array.isArray(classes) &&
+    classes.includes('language-mermaid') &&
+    code.children[0]?.type === 'text'
+  )
+    return (
+      <div className="markdown-diagram">
+        <MermaidDiagram source={code.children[0].value} />
+      </div>
+    );
+  return <pre tabIndex={0}>{props.children}</pre>;
+}
+
+/** 宽表格独立滚动，状态刷新时保留其横向位置。 */
+function WikiTable(props: WikiTableProps) {
+  return (
+    <div className="markdown-table" role="region" aria-label="表格" tabIndex={0}>
+      <table>{props.children}</table>
+    </div>
   );
 }
 
@@ -86,12 +121,16 @@ type DirectoryButtonProps = {
   readonly onSelect: WikiReaderProps['onSelect'];
 };
 
-/** 正文保存后才允许选择；未生成的目录仍保留标题和进度。 */
+/** 有正文的条目可选择，只有正在写首稿的条目显示加载图标。 */
 function DirectoryButton(props: DirectoryButtonProps) {
   return (
     <button
       type="button"
       disabled={!props.entry.page}
+      aria-busy={props.entry.generating || undefined}
+      aria-label={
+        props.entry.generating ? `${props.entry.plan.title}（生成中）` : undefined
+      }
       aria-current={
         props.entry.page && props.selected === props.entry.plan.id ? 'page' : undefined
       }
@@ -100,12 +139,14 @@ function DirectoryButton(props: DirectoryButtonProps) {
       <span className="directory-item-title" title={props.entry.plan.title}>
         {props.entry.plan.title}
       </span>
-      <span className="directory-item-status">{props.entry.status}</span>
+      {props.entry.generating && (
+        <span className="directory-spinner directory-item-spinner" aria-hidden="true" />
+      )}
     </button>
   );
 }
 
-/** 递归显示最多三层目录；使用原生 details 提供折叠和键盘操作。 */
+/** 按实际父子关系显示目录；使用原生 details 提供折叠和键盘操作。 */
 function PageDirectory(props: DirectoryProps) {
   return (
     <ul>
@@ -113,8 +154,7 @@ function PageDirectory(props: DirectoryProps) {
         .filter((page) => page.plan.parentId === props.parent)
         .map((page) => (
           <li key={page.plan.id}>
-            {props.depth < 3 &&
-            props.pages.some((item) => item.plan.parentId === page.plan.id) ? (
+            {props.pages.some((item) => item.plan.parentId === page.plan.id) ? (
               <details open>
                 <summary>
                   <DirectoryButton
@@ -128,7 +168,6 @@ function PageDirectory(props: DirectoryProps) {
                   parent={page.plan.id}
                   selected={props.selected}
                   onSelect={props.onSelect}
-                  depth={props.depth + 1}
                 />
               </details>
             ) : (
@@ -240,7 +279,6 @@ export function WikiReader(props: WikiReaderProps) {
               parent={null}
               selected={entry?.plan.id ?? ''}
               onSelect={selectPage}
-              depth={1}
             />
           )}
           {visible.length === 0 && !pendingDirectory && (
@@ -307,6 +345,7 @@ export function WikiReader(props: WikiReaderProps) {
                 <div className="article-layout">
                   <article className="wiki-content">
                     <ReactMarkdown
+                      key={page.plan.id}
                       remarkPlugins={[remarkGfm]}
                       components={{
                         h2: (props) => (
@@ -319,34 +358,8 @@ export function WikiReader(props: WikiReaderProps) {
                             {props.children}
                           </h3>
                         ),
-                        pre: (props) => {
-                          const code = props.node?.children[0];
-                          const classes =
-                            code?.type === 'element' && code.properties.className;
-                          if (
-                            code?.type === 'element' &&
-                            code.tagName === 'code' &&
-                            Array.isArray(classes) &&
-                            classes.includes('language-mermaid') &&
-                            code.children[0]?.type === 'text'
-                          )
-                            return (
-                              <div className="markdown-diagram">
-                                <MermaidDiagram source={code.children[0].value} />
-                              </div>
-                            );
-                          return <pre tabIndex={0}>{props.children}</pre>;
-                        },
-                        table: (props) => (
-                          <div
-                            className="markdown-table"
-                            role="region"
-                            aria-label="表格"
-                            tabIndex={0}
-                          >
-                            <table>{props.children}</table>
-                          </div>
-                        ),
+                        pre: WikiCodeBlock,
+                        table: WikiTable,
                         a: (link) => (
                           <a
                             href={link.href}

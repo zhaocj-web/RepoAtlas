@@ -2,7 +2,7 @@
 
 ## 当前范围
 
-- 当前实现 Codex 与 DeepSeek Harness（DSH）本机已登记工作区的读取；Codex 提供左侧 RepoAtlas 入口、只读列表及 Wiki 生成、配置、阅读和引用，不实现工作区管理。DSH 暂不提供 UI 或 Wiki。
+- Codex 与 DeepSeek Harness（DSH）均提供左侧 RepoAtlas 入口、已登记本机工作区的只读列表及 Wiki 生成、配置、阅读和引用，不实现工作区管理。
 - 各端插件独立安装、配置、运行与卸载；禁止插件间依赖。
 - 当前实现不覆盖远程主机、云端项目或未适配的 Agent。
 - DeepSeek 指 DSH 宿主；直接读取 workspaceRegistry.list()，不将模型 API 当作工作区来源。

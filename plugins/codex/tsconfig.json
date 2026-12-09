@@ -16,6 +16,9 @@
     },
     {
       "path": "../../packages/wiki"
+    },
+    {
+      "path": "../../packages/wiki-runtime"
     }
   ],
   "include": ["src/**/*.ts", "src/**/*.tsx"]

@@ -9,6 +9,7 @@ export type WorkspacePanelState =
 
 export type WorkspacePanelProps = {
   readonly state: WorkspacePanelState;
+  readonly host?: string | undefined;
   readonly canRefresh: boolean;
   readonly onRefresh: () => void;
   readonly onOpenWiki?: (params: { readonly root: string }) => void;
@@ -147,7 +148,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
           )}
         </section>
         <p className="workspace-footnote">
-          仅展示 Codex 已登记的本机工作区，保留项目的全部根目录。
+          仅展示 {props.host ?? 'Codex'} 已登记的本机工作区，保留项目的全部根目录。
         </p>
       </div>
     </main>

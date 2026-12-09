@@ -3,6 +3,8 @@ import type { WikiSettings, WikiModel } from '@repo-atlas/wiki';
 import { ModelPicker } from './model-picker.tsx';
 
 export type WikiSettingsProps = {
+  readonly host?: string | undefined;
+  readonly referenceHint?: string | undefined;
   readonly settings: WikiSettings;
   readonly models: readonly WikiModel[];
   readonly disabled: boolean;
@@ -125,7 +127,7 @@ export function WikiSettingsForm(props: WikiSettingsProps) {
               label="生成模型"
               value={props.settings.model}
               models={props.models}
-              inheritLabel="Codex 默认模型"
+              inheritLabel={`${props.host ?? 'Codex'} 默认模型`}
               disabled={props.disabled}
               onChange={(params) =>
                 props.onChange({
@@ -190,7 +192,8 @@ export function WikiSettingsForm(props: WikiSettingsProps) {
             <p className="hook-hint secondary">
               {props.hookLastSeenAt
                 ? `最近收到 Hook：${new Date(props.hookLastSeenAt).toLocaleString()}`
-                : '需在 Codex 设置 → Hooks 审阅 RepoAtlas 后生效。当前尚未收到 Hook。'}
+                : (props.referenceHint ??
+                  '需在 Codex 设置 → Hooks 审阅 RepoAtlas 后生效。当前尚未收到 Hook。')}
             </p>
           </>
         )}
@@ -287,8 +290,8 @@ export function WikiSettingsForm(props: WikiSettingsProps) {
             </details>
             <div className="settings-help">
               <p className="secondary">
-                模型来自 Codex /
-                OpenAI。角色未单独指定时跟随项目模型；切换模型会重置不兼容的思考强度。
+                模型来自 {props.host === 'DSH' ? 'DSH 已配置的供应商' : 'Codex / OpenAI'}
+                。角色未单独指定时跟随项目模型；切换模型会重置不兼容的思考强度。
               </p>
               <button type="button" onClick={props.onRefreshModels}>
                 刷新模型列表

@@ -6,6 +6,7 @@ import type {
   WikiOutline,
   WikiPage,
 } from './schema.ts';
+import { findSourceCitations } from './citations.ts';
 
 type ResolveModelParams = {
   readonly selection: ModelSelection | null;
@@ -14,10 +15,24 @@ type ResolveModelParams = {
 type ValidateOutlineParams = {
   readonly outline: WikiOutline;
   readonly snapshot: Snapshot;
+  readonly topicOnly?: boolean;
+};
+type NormalizeOutlineNavigationParams = { readonly outline: WikiOutline };
+type FilterPageLinksParams = {
+  readonly links: readonly string[];
+  readonly ids: ReadonlySet<string>;
+  readonly self?: string;
 };
 type PageIssuesParams = {
   readonly content: string;
   readonly snapshot: Snapshot;
+  readonly technical?: boolean;
+};
+type JsonExampleIssuesParams = { readonly content: string };
+type FencedExample = {
+  readonly delimiter: string;
+  readonly language: string;
+  readonly start: number;
 };
 type CardValidParams = { readonly page: WikiPage; readonly snapshot: Snapshot };
 type ReferenceParams = { readonly pages: readonly WikiPage[]; readonly prompt: string };
@@ -61,14 +76,52 @@ export function resolveModel(params: ResolveModelParams): ModelSelection {
   return { model: model.model, reasoningEffort };
 }
 
-/** 校验目录、三层层级及阅读路线，拒绝重复标识与伪造来源。 */
+/** 保留能打开的导航链接，并沿用规划顺序。 */
+function filterPageLinks(params: FilterPageLinksParams): readonly string[] {
+  return [...new Set(params.links)].filter(
+    (id) => id !== params.self && params.ids.has(id),
+  );
+}
+
+/** 丢弃模型提供的无效可选导航，页面身份和目录层级交给结构校验。 */
+export function normalizeOutlineNavigation(
+  params: NormalizeOutlineNavigationParams,
+): WikiOutline {
+  const ids = new Set(params.outline.pages.map((page) => page.id));
+  const routes = params.outline.readingPaths;
+  return {
+    ...params.outline,
+    pages: params.outline.pages.map((page) => ({
+      ...page,
+      relatedPageIds: filterPageLinks({ links: page.relatedPageIds, ids, self: page.id }),
+    })),
+    readingPaths: {
+      user: filterPageLinks({ links: routes.user, ids }),
+      developer: filterPageLinks({ links: routes.developer, ids }),
+      maintainer: filterPageLinks({ links: routes.maintainer, ids }),
+    },
+  };
+}
+
+/** 校验目录层级及阅读路线，拒绝循环、重复标识与无效来源。 */
 export function validateOutline(params: ValidateOutlineParams): void {
   const pages = params.outline.pages;
   const ids = new Set(pages.map((page) => page.id));
   if (ids.size !== pages.length) throw new Error('目录包含重复的页面 ID。');
+  const pagesById = new Map(pages.map((page) => [page.id, page]));
+  const knownPaths = new Set(params.snapshot.tree);
+  const checkedAncestors = new Set<string>();
   for (const page of pages) {
-    if (page.relatedPaths.some((path) => !params.snapshot.tree.includes(path)))
-      throw new Error(`目录引用未知文件：${page.title}`);
+    if (
+      params.topicOnly &&
+      /^(?:(?:使用者?|用户|开发者?)指南|(?:user|developer)(?:'s)?\s+guide)$/i.test(
+        page.title.trim(),
+      )
+    )
+      throw new Error(`页面“${page.title}”应替换为具体的功能、构建或维护专题。`);
+    const unknownPaths = page.relatedPaths.filter((path) => !knownPaths.has(path));
+    if (unknownPaths.length)
+      throw new Error(`目录引用未知文件：${page.title}（${unknownPaths.join('、')}）`);
     if (
       page.evidenceQuestions?.some((item) =>
         item.targets.some((target) => !page.relatedPaths.includes(target.path)),
@@ -79,14 +132,14 @@ export function validateOutline(params: ValidateOutlineParams): void {
       throw new Error('关联页面无效。');
     let parent = page.parentId;
     const seen = new Set([page.id]);
-    while (parent !== null) {
-      if (seen.has(parent) || seen.size >= 3)
-        throw new Error('页面层级存在循环或超过三层。');
+    while (parent !== null && !checkedAncestors.has(parent)) {
+      if (seen.has(parent)) throw new Error('页面层级存在循环。');
       seen.add(parent);
-      const ancestor = pages.find((item) => item.id === parent);
+      const ancestor = pagesById.get(parent);
       if (!ancestor) throw new Error('页面父节点不存在。');
       parent = ancestor.parentId;
     }
+    for (const id of seen) checkedAncestors.add(id);
   }
   for (const route of Object.values(params.outline.readingPaths)) {
     if (new Set(route).size !== route.length || route.some((id) => !ids.has(id)))
@@ -94,13 +147,52 @@ export function validateOutline(params: ValidateOutlineParams): void {
   }
 }
 
-/** 校验正文结构与源码引用窗口；事实核验由模型单独执行。 */
-export function pageIssues(params: PageIssuesParams): readonly string[] {
+/** 检查标为 JSON 的示例能否作为单个 JSON 值直接解析。 */
+function jsonExampleIssues(params: JsonExampleIssuesParams): readonly string[] {
+  const lines = params.content.split('\n');
   const issues: string[] = [];
+  let fence: FencedExample | undefined;
+  for (const [index, line] of lines.entries()) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const delimiter = marker?.[1];
+    if (!delimiter) continue;
+    const info = marker[2]?.trim() ?? '';
+    if (!fence) {
+      fence = {
+        delimiter,
+        language: info.split(/\s+/, 1)[0]?.toLowerCase() ?? '',
+        start: index,
+      };
+      continue;
+    }
+    if (
+      delimiter[0] !== fence.delimiter[0] ||
+      delimiter.length < fence.delimiter.length ||
+      info
+    )
+      continue;
+    if (fence.language === 'json') {
+      try {
+        JSON.parse(lines.slice(fence.start + 1, index).join('\n'));
+      } catch {
+        issues.push(
+          `第 ${fence.start + 1} 行的 JSON 示例无法解析。每个代码块只能包含一个完整的 JSON 值，标题、请求与响应说明应放在围栏外。`,
+        );
+      }
+    }
+    fence = undefined;
+  }
+  if (fence?.language === 'json')
+    issues.push(`第 ${fence.start + 1} 行的 JSON 示例缺少闭合围栏。`);
+  return issues;
+}
+
+/** 校验正文结构、示例和源码引用窗口；事实核验由模型单独执行。 */
+export function pageIssues(params: PageIssuesParams): readonly string[] {
+  const issues = [...jsonExampleIssues(params)];
   if (params.content.length < 800) issues.push('正文少于 800 字符。');
-  if ((params.content.match(/^## /gm) ?? []).length > 12)
-    issues.push('二级标题超过 12 个。');
   if (
+    !params.technical &&
     params.content
       .split(/\n\s*\n/)
       .some(
@@ -111,21 +203,19 @@ export function pageIssues(params: PageIssuesParams): readonly string[] {
       )
   )
     issues.push('存在超过 400 字符的段落。');
-  const citations = [
-    ...params.content.matchAll(/([\w./@+\-\u4e00-\u9fff]+):L(\d+)(?:-L?(\d+))?/g),
-  ];
+  const citations = findSourceCitations(params);
   if (!citations.length) issues.push('缺少源码行号引用。');
-  for (const match of citations) {
-    const start = Number(match[2]);
-    const end = Number(match[3] ?? match[2]);
+  for (const citation of citations) {
     if (
-      end < start ||
+      citation.endLine < citation.startLine ||
       !params.snapshot.sources.some(
         (source) =>
-          source.path === match[1] && start >= source.startLine && end <= source.endLine,
+          source.path === citation.path &&
+          citation.startLine >= source.startLine &&
+          citation.endLine <= source.endLine,
       )
     )
-      issues.push(`引用不在读取快照内：${match[0]}`);
+      issues.push(`引用不在读取快照内：${citation.text}`);
   }
   return [...new Set(issues)];
 }

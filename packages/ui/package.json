@@ -7,7 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./styles.css": "./src/styles.css",
+    "./wiki.css": "./src/wiki.css",
+    "./modal.css": "./src/modal.css"
   },
   "dependencies": {
     "@repo-atlas/core": "workspace:*",
@@ -15,7 +18,8 @@
     "mermaid": "^12.4.1",
     "react": "^19.3.1",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.3"

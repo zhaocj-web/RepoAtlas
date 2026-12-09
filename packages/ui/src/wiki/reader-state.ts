@@ -3,7 +3,7 @@ import type { PagePlan, WikiJob, WikiManifest, WikiPage } from '@repo-atlas/wiki
 export type WikiReaderEntry = {
   readonly plan: PagePlan;
   readonly page: WikiPage | null;
-  readonly status: string;
+  readonly generating: boolean;
 };
 
 type ReaderStateParams = {
@@ -24,17 +24,14 @@ export function createReaderState(params: ReaderStateParams) {
   const entries: readonly WikiReaderEntry[] = (outline?.pages ?? []).map((plan) => {
     const page = currentPages.find((item) => item.plan.id === plan.id) ?? null;
     const generating =
-      planning && job?.status === 'pages' && job.currentPages.includes(plan.title);
+      page === null &&
+      planning &&
+      job?.status === 'pages' &&
+      job.currentPages.includes(plan.title);
     return {
       plan,
       page,
-      status: page
-        ? page.verified
-          ? '已核验'
-          : '待核验'
-        : generating
-          ? '生成中'
-          : '待生成',
+      generating,
     };
   });
   return {

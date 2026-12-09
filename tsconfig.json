@@ -15,6 +15,9 @@
     },
     {
       "path": "plugins/deepseek"
+    },
+    {
+      "path": "packages/wiki-runtime"
     }
   ]
 }

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import './modal.css';
 
 export type ModalProps = {
   readonly id: string;
@@ -11,7 +10,7 @@ export type ModalProps = {
   readonly onClose: () => void;
 };
 
-/** Codex 插件内复用的受控弹窗：原生 dialog 管理模态焦点，关闭只通知调用方，不卸载内容。 */
+/** 插件内复用的受控弹窗：原生 dialog 管理模态焦点，关闭只通知调用方，不卸载内容。 */
 export function Modal(props: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();

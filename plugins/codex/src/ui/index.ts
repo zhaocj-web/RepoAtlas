@@ -8,10 +8,12 @@ import {
 } from '@modelcontextprotocol/ext-apps';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types';
 import type { WorkspacePanelState } from '@repo-atlas/ui';
-import { RepoAtlasApp } from './repo-atlas-app.tsx';
-import { parseResult } from './parse-result.ts';
-import './styles.css';
-import './wiki.css';
+import { Modal, RepoAtlasApp, parseResult } from '@repo-atlas/ui';
+import type { CallParams } from '@repo-atlas/ui';
+import { z } from 'zod';
+import '@repo-atlas/ui/styles.css';
+import '@repo-atlas/ui/wiki.css';
+import '@repo-atlas/ui/modal.css';
 
 type ApplyContextParams = { readonly context: ReturnType<App['getHostContext']> };
 
@@ -43,10 +45,30 @@ async function mount(): Promise<void> {
   let reading = false;
   let state: WorkspacePanelState = { status: 'loading' };
 
+  /** 解析 Codex 工具错误并提取结构化响应。 */
+  async function call(params: CallParams): Promise<unknown> {
+    const result = await app.callServerTool({
+      name: params.name,
+      arguments: params.args,
+    });
+    if (result.isError) {
+      const failure = z.object({ error: z.string() }).safeParse(result.structuredContent);
+      throw new Error(failure.success ? failure.data.error : '插件操作失败。');
+    }
+    return result.structuredContent;
+  }
+
   /** 将桥接状态传入纯展示组件。 */
   function render(): void {
     root.render(
-      createElement(RepoAtlasApp, { app, state, connected, onRefresh: refresh }),
+      createElement(RepoAtlasApp, {
+        call,
+        renderManagement: (params) => createElement(Modal, params),
+        host: 'Codex',
+        state,
+        connected,
+        onRefresh: refresh,
+      }),
     );
   }
 

@@ -1,7 +1,9 @@
-import type { WikiJob, WikiJobLog } from '@repo-atlas/wiki';
+import type { WikiJob, WikiJobLog, WikiModel } from '@repo-atlas/wiki';
 import type { WikiAction } from './types.ts';
 
 type WikiTaskProps = {
+  readonly host?: string | undefined;
+  readonly models: readonly WikiModel[];
   readonly job: WikiJob | null;
   readonly busy: boolean;
   readonly onAction: (params: { readonly action: WikiAction }) => void;
@@ -110,7 +112,13 @@ export function WikiTask(props: WikiTaskProps) {
               {job.pages.length} / {job.outline?.pages.length ?? '待规划'} 页 ·{' '}
               {job.pages.filter((page) => page.verified).length} 页已核验
             </span>
-            <span>模型 {job.settings.model?.model ?? 'Codex 默认'}</span>
+            <span>
+              模型{' '}
+              {props.models.find((model) => model.model === job.settings.model?.model)
+                ?.displayName ??
+                job.settings.model?.model ??
+                `${props.host ?? 'Codex'} 默认`}
+            </span>
             <span>最近保存 {new Date(job.updatedAt).toLocaleString()}</span>
           </div>
           <WikiTaskLog entries={job.logs} />

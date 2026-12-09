@@ -22,6 +22,8 @@ export type RenderManagementParams = {
 };
 
 export type WikiPanelProps = {
+  readonly host?: string | undefined;
+  readonly referenceHint?: string | undefined;
   readonly renderManagement: (params: RenderManagementParams) => ReactNode;
   readonly onBack: () => void;
   readonly project: WikiProject;

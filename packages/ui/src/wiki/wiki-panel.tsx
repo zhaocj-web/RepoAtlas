@@ -109,6 +109,8 @@ export function WikiPanel(props: WikiPanelProps) {
         ),
         children: (
           <WikiManagement
+            host={props.host}
+            referenceHint={props.referenceHint}
             project={props.project}
             settings={props.settings}
             models={props.models}

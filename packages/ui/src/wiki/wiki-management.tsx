@@ -6,6 +6,8 @@ import { AtlasIcon } from '../atlas-icon.tsx';
 
 type WikiManagementProps = Pick<
   WikiPanelProps,
+  | 'host'
+  | 'referenceHint'
   | 'project'
   | 'settings'
   | 'models'
@@ -48,7 +50,13 @@ export function WikiManagement(props: WikiManagementProps) {
       <div className="management-content">
         {section === 'task' ? (
           <>
-            <WikiTask job={job} busy={props.busy} onAction={props.onAction} />
+            <WikiTask
+              job={job}
+              busy={props.busy}
+              host={props.host}
+              models={props.models}
+              onAction={props.onAction}
+            />
             {props.project.autoUpdateNotice && (
               <p className="notice compact" role="status">
                 {props.project.autoUpdateNotice}
@@ -79,7 +87,8 @@ export function WikiManagement(props: WikiManagementProps) {
                 </>
               )}
               <p className="secondary">
-                源码只读。生成内容保存在插件数据目录，调用使用你的 Codex 额度。
+                源码只读。生成内容保存在插件数据目录，调用使用 {props.host ?? 'Codex'}{' '}
+                的模型额度。
               </p>
               {(props.project.manifest || job) && (
                 <p className="secondary">
@@ -92,6 +101,8 @@ export function WikiManagement(props: WikiManagementProps) {
           <>
             <WikiSettingsForm
               section={section}
+              host={props.host}
+              referenceHint={props.referenceHint}
               settings={props.settings}
               models={props.models}
               disabled={props.busy}

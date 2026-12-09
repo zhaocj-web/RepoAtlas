@@ -63,6 +63,24 @@ const evidenceQuestionsSchema = z
   .readonly();
 export type EvidenceTarget = z.infer<typeof evidenceTargetSchema>;
 
+const pageTypeSchema = z.enum([
+  'overview',
+  'quickstart',
+  'guide',
+  'developer',
+  'architecture',
+  'module',
+  'api',
+  'data',
+  'workflow',
+  'config',
+  'security',
+  'testing',
+  'ops',
+  'troubleshooting',
+  'extension',
+]);
+
 export const pagePlanSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
@@ -70,25 +88,9 @@ export const pagePlanSchema = z
     summary: z.string().max(2000),
     readerQuestion: z.string().max(1000),
     scope: z.string().max(2000),
-    type: z.enum([
-      'overview',
-      'quickstart',
-      'guide',
-      'developer',
-      'architecture',
-      'module',
-      'api',
-      'data',
-      'workflow',
-      'config',
-      'security',
-      'testing',
-      'ops',
-      'troubleshooting',
-      'extension',
-    ]),
+    type: pageTypeSchema,
     parentId: z.string().nullable(),
-    sections: z.array(z.string()).min(2).max(6).readonly(),
+    sections: z.array(z.string()).min(1).readonly(),
     relatedPaths: z.array(z.string()).min(1).max(24).readonly(),
     relatedPageIds: z.array(z.string()).readonly(),
     evidenceQuestions: evidenceQuestionsSchema.optional(),
@@ -108,6 +110,20 @@ export const outlineSchema = z
       .readonly(),
   })
   .readonly();
+const topicPagePlanSchema = pagePlanSchema.unwrap().extend({
+  type: pageTypeSchema.exclude(['guide', 'developer']),
+});
+
+/** 标准目录不请求取证问题，旧任务和发布版本仍按原类型解析。 */
+export const topicOutlineSchema = outlineSchema
+  .unwrap()
+  .extend({
+    pages: z
+      .array(topicPagePlanSchema.omit({ evidenceQuestions: true }).readonly())
+      .min(1)
+      .readonly(),
+  })
+  .readonly();
 export const sourceSchema = z
   .object({
     path: z.string(),
@@ -119,19 +135,19 @@ export const sourceSchema = z
   })
   .readonly();
 /** 新目录提供有界的取证线索，旧目录仍可按原结构读取。 */
-export const evidenceOutlineSchema = outlineSchema
+const evidencePagePlanSchema = topicPagePlanSchema
+  .extend({ evidenceQuestions: evidenceQuestionsSchema })
+  .readonly();
+
+export const evidenceOutlineSchema = topicOutlineSchema
   .unwrap()
   .extend({
-    pages: z
-      .array(
-        pagePlanSchema
-          .unwrap()
-          .extend({ evidenceQuestions: evidenceQuestionsSchema })
-          .readonly(),
-      )
-      .min(1)
-      .readonly(),
+    pages: z.array(evidencePagePlanSchema).min(1).readonly(),
   })
+  .readonly();
+/** 深度目录复查只返回确有证据的补充页，允许没有遗漏。 */
+export const outlineAdditionsSchema = z
+  .object({ pages: z.array(evidencePagePlanSchema).readonly() })
   .readonly();
 export const snapshotSchema = z
   .object({
@@ -145,6 +161,16 @@ export const snapshotSchema = z
   .readonly();
 export const draftSchema = z
   .object({ content: z.string(), limitations: z.array(z.string()).readonly() })
+  .readonly();
+const draftEditSchema = z
+  .object({ sectionId: z.number().int().nonnegative(), markdown: z.string().min(1) })
+  .readonly();
+export type DraftEdit = z.infer<typeof draftEditSchema>;
+export const draftRevisionSchema = z
+  .object({
+    edits: z.array(draftEditSchema).readonly(),
+    limitations: z.array(z.string()).readonly(),
+  })
   .readonly();
 export const cardSchema = z
   .object({
@@ -177,9 +203,50 @@ export const reviewSchema = z
     issues: z.array(z.string()).max(8).readonly(),
   })
   .readonly();
+const sourceRangeSchema = z
+  .object({
+    path: z.string().min(1),
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+  })
+  .readonly();
+export type SourceRange = z.infer<typeof sourceRangeSchema>;
+
+const sectionBriefSchema = z
+  .object({
+    heading: z.string().min(1),
+    focus: z.string().min(1).max(400),
+    format: z.enum(['prose', 'example', 'table', 'diagram']),
+  })
+  .readonly();
+export type SectionBrief = z.infer<typeof sectionBriefSchema>;
+
+export const sourceSelectionSchema = z
+  .object({
+    ranges: z.array(sourceRangeSchema).max(16).readonly(),
+    sections: z.array(sectionBriefSchema).readonly(),
+  })
+  .readonly();
+
+const coverageCheckSchema = z
+  .object({
+    id: z.string().min(1).max(80),
+    status: z.enum(['covered', 'missing', 'unsupported']),
+    reason: z.string().max(320),
+    references: z.array(sourceRangeSchema).max(6).readonly(),
+  })
+  .readonly();
+export type CoverageCheck = z.infer<typeof coverageCheckSchema>;
+
 export const evidenceReviewSchema = reviewSchema
   .unwrap()
-  .extend({ missingEvidence: z.array(evidenceTargetSchema).max(6).readonly() })
+  .extend({
+    missingEvidence: z.array(evidenceTargetSchema).max(6).readonly(),
+    missingRanges: z.array(sourceRangeSchema).max(6).readonly(),
+    missingSymbols: z.array(z.string().trim().min(1).max(100)).max(6).readonly(),
+    diagramOnly: z.boolean(),
+    coverage: z.array(coverageCheckSchema).max(16).readonly(),
+  })
   .readonly();
 export const pageSchema = z
   .object({
@@ -190,6 +257,8 @@ export const pageSchema = z
     review: reviewSchema.nullable(),
     verified: z.boolean(),
     issues: z.array(z.string()).readonly(),
+    coverage: z.array(coverageCheckSchema).max(16).readonly().optional(),
+    draftEvidence: z.array(sourceRangeSchema).readonly().optional(),
   })
   .readonly();
 export const manifestSchema = z

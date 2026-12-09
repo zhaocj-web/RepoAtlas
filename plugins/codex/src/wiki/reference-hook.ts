@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { realpath } from 'node:fs/promises';
-import { referenceContext } from '@repo-atlas/wiki';
-import { WikiStore } from './store.ts';
-import { sourceUnchanged } from './scanner.ts';
+import { wikiReference, WikiStore } from '@repo-atlas/wiki-runtime';
 
 type ReferenceHookParams = { readonly directory: string };
 
@@ -25,31 +23,7 @@ export async function referenceHook(params: ReferenceHookParams): Promise<void> 
   const store = new WikiStore(params);
   try {
     const root = await realpath(input.cwd);
-    const state = store.read({ root });
-    if (!state.settings.agentReference || !state.manifest) return;
-    store.change({
-      root,
-      change: (current) => ({ ...current, hookLastSeenAt: new Date().toISOString() }),
-    });
-    const eligible = state.manifest.pages.filter((page) => page.verified && page.card);
-    const paths = [
-      ...new Set(
-        eligible.flatMap(
-          (page) => page.card?.evidence.map((evidence) => evidence.path) ?? [],
-        ),
-      ),
-    ];
-    const signal = AbortSignal.timeout(3000);
-    const unchanged = new Set<string>();
-    for (const path of paths.slice(0, 24)) {
-      const source = state.manifest.snapshot.sources.find((item) => item.path === path);
-      if (source && (await sourceUnchanged({ root, source, signal })))
-        unchanged.add(path);
-    }
-    const pages = eligible.filter((page) =>
-      page.card?.evidence.every((evidence) => unchanged.has(evidence.path)),
-    );
-    const context = referenceContext({ pages, prompt: input.prompt });
+    const context = await wikiReference({ store, root, prompt: input.prompt });
     if (context)
       process.stdout.write(
         JSON.stringify({

@@ -5,23 +5,17 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { modelSchema } from '@repo-atlas/wiki';
-import type { ModelSelection, WikiModel } from '@repo-atlas/wiki';
+import type { WikiModel } from '@repo-atlas/wiki';
+import { ModelCallExitError, ModelCallTimeoutError } from '@repo-atlas/wiki-runtime';
+import type { GenerateParams, WikiModelClient } from '@repo-atlas/wiki-runtime';
 
 export type ModelClientParams = {
   readonly executable: string;
   readonly directory: string;
   readonly codexHome: string;
 };
-type GenerateParams<T> = {
-  readonly prompt: string;
-  readonly model: ModelSelection;
-  readonly schema: z.ZodType<T>;
-  readonly timeoutMs: number;
-  readonly signal: AbortSignal;
-};
-
 /** 只使用 Codex 登录和内置模型，不继承其他插件、MCP、项目规则或执行工具。 */
-export class CodexModelClient {
+export class CodexModelClient implements WikiModelClient {
   readonly options: ModelClientParams;
   /** 运行时配置只从启动边界传入。 */
   constructor(params: ModelClientParams) {
@@ -168,6 +162,12 @@ export class CodexModelClient {
           params.signal,
           AbortSignal.timeout(params.timeoutMs),
         ]);
+        /** 进程取消可能先触发 error，再触发 close。两个事件统一报告原因。 */
+        function abortError(): Error {
+          return params.signal.aborted
+            ? new Error('生成已停止。')
+            : new ModelCallTimeoutError();
+        }
         const child = spawn(this.options.executable, args, {
           cwd: directory,
           env: { ...process.env, CODEX_HOME: this.options.codexHome },
@@ -182,14 +182,17 @@ export class CodexModelClient {
         child.stderr.on('data', (data: Buffer) => {
           errors = (errors + data.toString()).slice(-16000);
         });
-        child.on('error', (error) => reject(error));
+        child.on('error', (error) => reject(signal.aborted ? abortError() : error));
         child.stdin.on('error', () => {
           /* 进程退出由 close 统一报告。 */
         });
         child.on('close', (code) => {
-          if (signal.aborted)
-            reject(new Error(params.signal.aborted ? '生成已停止。' : '模型调用超时。'));
+          if (signal.aborted) reject(abortError());
           else if (code === 0) resolve();
+          else if (/invalid_json_schema|invalid schema for response_format/i.test(errors))
+            reject(
+              new Error('Codex 拒绝了 Wiki 请求的输出结构，请更新 RepoAtlas 插件。'),
+            );
           else if (
             /401|403|unauthori[sz]ed|authentication|quota|usage limit|insufficient/i.test(
               errors,
@@ -200,7 +203,15 @@ export class CodexModelClient {
             /429|rate.limit|connection|network|502|503|504|timed.out/i.test(errors)
           )
             reject(new Error('暂时无法连接模型服务，请稍后恢复任务。'));
-          else reject(new Error('Codex 模型调用失败，请检查宿主登录和模型可用性。'));
+          else
+            reject(
+              new ModelCallExitError({
+                message:
+                  code === null
+                    ? 'Codex 模型进程异常退出。'
+                    : `Codex 模型进程异常退出（退出码 ${code}）。`,
+              }),
+            );
         });
         child.stdin.end(params.prompt);
       });

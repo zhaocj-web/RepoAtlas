@@ -1,21 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal } from './components/modal/modal.tsx';
-import type { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
 import { projectSchema, modelSchema, settingsSchema } from '@repo-atlas/wiki';
 import type { WikiProject, WikiSettings, WikiModel } from '@repo-atlas/wiki';
-import { WorkspacePanel, WikiPanel } from '@repo-atlas/ui';
-import type { WorkspacePanelState, WikiAction } from '@repo-atlas/ui';
+import { WorkspacePanel } from './workspaces/workspace-panel.tsx';
+import type { WorkspacePanelState } from './workspaces/workspace-panel.tsx';
+import { WikiPanel } from './wiki/wiki-panel.tsx';
+import type { WikiAction, WikiPanelProps } from './wiki/types.ts';
 
 type RepoAtlasAppProps = {
-  readonly app: App;
+  readonly call: (params: CallParams) => Promise<unknown>;
+  readonly renderManagement: WikiPanelProps['renderManagement'];
+  readonly host: string;
+  readonly referenceHint?: string | undefined;
   readonly state: WorkspacePanelState;
   readonly connected: boolean;
   readonly onRefresh: () => void;
 };
 type ChangeParams = { readonly settings: WikiSettings; readonly immediate?: boolean };
 type ActionParams = { readonly action: WikiAction };
-type CallParams = { readonly name: string; readonly args: Record<string, unknown> };
+export type CallParams = {
+  readonly name: string;
+  readonly args: Record<string, unknown>;
+};
 type SourceParams = {
   readonly jobId?: string;
   readonly path: string;
@@ -50,18 +56,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     activeRoot.current = root;
   }, [root]);
 
-  /** 解析 MCP 工具错误，避免把失败响应当成有效状态。 */
-  async function call(params: CallParams): Promise<unknown> {
-    const result = await props.app.callServerTool({
-      name: params.name,
-      arguments: params.args,
-    });
-    if (result.isError) {
-      const failure = z.object({ error: z.string() }).safeParse(result.structuredContent);
-      throw new Error(failure.success ? failure.data.error : '插件操作失败。');
-    }
-    return result.structuredContent;
-  }
+  const call = props.call;
 
   useEffect(() => {
     if (!root || !props.connected) return;
@@ -113,7 +108,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
       disposed = true;
       clearInterval(timer);
     };
-  }, [root, props.connected]);
+  }, [root, props.connected, call]);
 
   /** 保存完整配置；空排除行在边界归一化，错误由服务端明确返回。 */
   async function save(params: ChangeParams): Promise<void> {
@@ -227,6 +222,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   if (!root)
     return (
       <WorkspacePanel
+        host={props.host}
         state={props.state}
         canRefresh={props.connected}
         onRefresh={props.onRefresh}
@@ -258,17 +254,9 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
       ) : (
         <WikiPanel
           key={root}
-          renderManagement={(params) => (
-            <Modal
-              id={params.id}
-              open={params.open}
-              title={params.title}
-              footer={params.footer}
-              onClose={params.onClose}
-            >
-              {params.children}
-            </Modal>
-          )}
+          host={props.host}
+          referenceHint={props.referenceHint}
+          renderManagement={props.renderManagement}
           onBack={() => {
             activeRoot.current = '';
             setRoot('');

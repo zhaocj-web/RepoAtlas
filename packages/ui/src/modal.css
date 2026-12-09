@@ -1,0 +1,82 @@
+@scope (.repo-atlas) {
+  /* 各插件的公共弹窗；固定标题和操作区，内容自行滚动。 */
+  .atlas-modal {
+    width: min(780px, calc(100vw - 48px));
+    height: min(
+      600px,
+      calc(100dvh - 48px - var(--safe-top, 0px) - var(--safe-bottom, 0px))
+    );
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--atlas-line);
+    border-radius: 18px;
+    color: var(--atlas-ink);
+    background: var(--atlas-card);
+    box-shadow: 0 16px 64px #0002;
+    overflow: hidden;
+  }
+  .atlas-modal::backdrop {
+    background: #0004;
+  }
+  .atlas-modal-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .atlas-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: 14px 16px 10px;
+  }
+  .atlas-modal-header h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .atlas-modal .modal-close {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--atlas-muted);
+    border-radius: 9px;
+  }
+  .atlas-modal .modal-close:hover {
+    background: var(--atlas-surface);
+    color: var(--atlas-ink);
+  }
+  .atlas-modal-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .atlas-modal-footer {
+    flex-shrink: 0;
+    border-top: 1px solid var(--atlas-line);
+    padding: 12px 16px;
+  }
+  @media (max-width: 560px) {
+    .atlas-modal {
+      width: calc(100vw - 24px);
+      height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+      border-radius: 18px;
+    }
+    .atlas-modal-header {
+      padding: 10px 12px 7px;
+    }
+    .atlas-modal-footer {
+      padding: 8px 12px;
+    }
+  }
+}

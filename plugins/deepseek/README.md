@@ -1,7 +1,6 @@
 # RepoAtlas · DeepSeek Harness
 
-这是 DeepSeek Harness（DSH）原生 Cordis 插件，功能仅为读取当前宿主登记的工作区。
-不适用于 DeepSeek 网页聊天，也不通过 DeepSeek 模型 API 获取本地项目。
+DeepSeek Harness（DSH）版 RepoAtlas 提供左侧入口、工作区列表和 Wiki 阅读页。目录规划、逐页写作与核验、Markdown、Mermaid、知识卡片和管理弹窗与 Codex 版共用。工作区、模型、存储与自动引用分别接入 DSH。
 
 ## 构建与安装
 
@@ -10,32 +9,19 @@
 ```sh
 pnpm install
 pnpm check
+dsh plugin --profile web add "link:$PWD/plugins/deepseek/dist" --offline
+dsh --profile web
 ```
 
-产物位于 `plugins/deepseek/dist/`，目录自带独立 `package.json`，包含共享核心和校验代码。
-安装时指向此目录，不能指向开发用的 `plugins/deepseek/package.json`：后者包含 workspace 依赖。
+`dist/` 是独立 Host 与 Client 包，安装时使用此目录。支持 bundle 自动启用的 profile 在下一次启动时加载包内的 `cordis.patch.yml`。桌面端使用实际的 `desktop` profile，在 DSH 的插件管理中核对启用状态。每次重新安装后退出并重新打开 DSH，然后从左侧打开 RepoAtlas。
 
-以下是手动安装示例，把路径替换为本机产物的绝对路径，并选择实际使用的 DSH profile：
-
-```sh
-dsh plugin --profile web add 'link:/absolute/path/to/RepoAtlas/plugins/deepseek/dist'
-```
-
-随后在同一 profile 的 `cordis.patch.yml` 中追加一个独立插件行，保留已有配置：
-
-```yaml
-- insert:
-    - id: repo-atlas
-      name: dsh-repo-atlas
-```
-
-按宿主提示重新加载配置或重启对应 profile。`web` 只是示例，桌面端应选实际运行的 profile。
-构建命令不修改用户的 DSH 配置。功能验收须完成安装和启用，再在 DSH 中实际调用工具。
-原生插件通过导出的 `name`、`inject` 和 `apply` 加载，不使用 Codex 的插件声明文件。
+在工作区卡片或列表中点击「打开 Wiki」，再打开「管理」选择语言、颗粒度、生成模型和高级选项。DSH 使用自己的模型目录，模型为默认时跟随宿主设置。切换到「生成任务」可以开始生成、查看日志或恢复任务。Wiki 内容默认写入 `DSH_HOME/plugin-data/repo-atlas`，可在 DSH 启动环境设置 `REPO_ATLAS_DSH_WIKI_DATA_DIR` 指定绝对路径。
 
 ## 工具与数据范围
 
-工具名称：`repo_atlas_list_workspaces`。DSH 原生工具采用此前缀避免与其他插件重名。
+工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_models`、`repo_atlas_wiki_status`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_generate` 等。Wiki 操作每次核对当前 DSH 登记的真实根目录。
+
+工作区列表遵循以下规则。
 
 - 直接调用 `workspaceRegistry.list()`，按宿主注册顺序返回，不读取私有存储文件。
 - 每项包含 `id`、`name`、`paths`、`platform: deepseek`、`isCurrent`。
@@ -55,7 +41,7 @@ DSH 工具返回的规范化数据保留这些状态；参数非法与取消调�
 实现依据本机 DSH CLI `0.2.2-rc.5` 搭载的服务契约：
 `@deepseek-ai/cordis 4.0.5`、`@deepseek-ai/dsh-tools 0.2.1-rc.2`、
 `@deepseek-ai/dsh-workspace 0.2.1-rc.2`。
-开发依赖仅用于接口编译，不打包另一套宿主服务。
+Wiki 调用使用 DSH 的 `llm` 和 `agentDefaultModel` 服务，侧栏和页面使用宿主客户端槽位。自动引用只处理当前对话本步直接提交的消息，取用当前工作区的已核验卡片。开发依赖提供宿主类型，客户端使用宿主提供的 React。
 DSH 仍在快速迭代，升级后应重新验证原生接口。
 
 参考：[官方项目](https://github.com/deepseek-ai/deepseek-harness)、

@@ -5,7 +5,7 @@ const workspaceSchema = z.object({
   id: z.string(),
   name: z.string(),
   paths: z.array(z.string()),
-  platform: z.literal('codex'),
+  platform: z.string().min(1),
   isCurrent: z.boolean().nullable(),
 });
 const resultSchema = z.union([
@@ -32,7 +32,7 @@ const resultSchema = z.union([
 
 type ParseResultParams = { readonly value: unknown };
 
-/** 校验跨 MCP 桥接返回的数据，拒绝把异常内容当作空工作区。 */
+/** 校验跨宿主桥接返回的数据，拒绝把异常内容当作空工作区。 */
 export function parseResult(params: ParseResultParams): WorkspaceReadResult | null {
   const parsed = resultSchema.safeParse(params.value);
   return parsed.success ? parsed.data : null;
