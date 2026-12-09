@@ -842,7 +842,7 @@ export class WikiEngine {
         },
         change: (state) => state,
       });
-      const result = await this.request({
+      const result: z.infer<typeof writingPreparationSchema> = await this.request({
         schema: writingPreparationSchema,
         prompt: writingBriefPrompt({
           page: params.plan,
@@ -875,16 +875,44 @@ export class WikiEngine {
           throw new Error('写作任务请求的证据超出冻结范围或单段读取预算。');
         if (ranges.every((range) => includesEvidenceRange({ sources, range })))
           throw new Error('写作任务重复请求已读证据，已保留检查点。');
+        const previousSize = sources.reduce(
+          (total, source) => total + source.text.length,
+          0,
+        );
+        const protectedRanges = [
+          ...sourceCitations({
+            content: params.checkpoint?.content ?? '',
+            sources,
+          }),
+          ...result.sections.flatMap((section) =>
+            section.tasks.flatMap((task) => task.references),
+          ),
+        ].filter((range) => includesEvidenceRange({ sources, range }));
         sources = selectEvidence({
           sources: params.repairSources,
           existing: sources,
           ranges,
           targets: [],
+          priorityRanges: [...protectedRanges, ...ranges],
         });
-        if (ranges.some((range) => !includesEvidenceRange({ sources, range })))
-          throw new Error('写作任务补读达到材料预算，未把缺证要求交给写作者。');
-        validationIssue =
-          '已按上轮请求补读。请核对实际源码，返回覆盖所有正式章节的完整写作任务。';
+        const missingRanges = ranges.filter(
+          (range) => !includesEvidenceRange({ sources, range }),
+        );
+        const currentSize = sources.reduce(
+          (total, source) => total + source.text.length,
+          0,
+        );
+        this.options.store.change({
+          root: params.root,
+          event: {
+            level: missingRanges.length ? 'warning' : 'info',
+            message: `写作任务补读：${params.plan.title}，材料 ${previousSize} → ${currentSize} 字符，${ranges.length - missingRanges.length}/${ranges.length} 段已装入。`,
+          },
+          change: (state) => state,
+        });
+        validationIssue = missingRanges.length
+          ? `材料预算为 81920 字符，本轮未装入以下行段：${JSON.stringify(missingRanges)}。sources 才是本轮实际可读材料。请将必要补读缩小到关键符号或分支，不要重复请求整个宽泛区间；不能把未装入的内容当作已读证据。职责过宽时通过 planIssues 反馈，不能通过省略关键问题完成计划。`
+          : '已优先装入请求行段和已证实任务的引用，并按预算压缩早先的宽泛上下文。以本轮 sources 为准核对证据，返回覆盖所有正式章节的完整写作任务。';
         continue;
       }
       let brief: WritingBrief;

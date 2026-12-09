@@ -43,6 +43,7 @@ type EvidenceParams = {
   readonly targets: readonly EvidenceTarget[];
   readonly ranges?: readonly SourceRange[];
   readonly existing?: readonly Source[];
+  readonly priorityRanges?: readonly SourceRange[];
   readonly includePackageManifests?: boolean;
 };
 type SourceCatalogParams = { readonly sources: readonly Source[] };
@@ -259,7 +260,7 @@ export function findSymbolEvidence(
 
 /** 从冻结材料内裁出带原始行号的窗口。补读优先保留已用于草稿的引用。 */
 export function selectEvidence(params: EvidenceParams): readonly Source[] {
-  const windows = [...(params.existing ?? [])];
+  const windows = params.priorityRanges ? [] : [...(params.existing ?? [])];
   let budget = (params.existing ? 80 : 48) * 1024;
   budget -= windows.reduce((total, source) => total + source.text.length, 0);
   const files = new Map(
@@ -301,6 +302,40 @@ export function selectEvidence(params: EvidenceParams): readonly Source[] {
         startLine > params.source.startLine ||
         endLine < params.source.endLine,
     });
+  }
+
+  // 写作准备尚未固定正文；先装入必要证据，避免早先的宽泛窗口挤掉明确补读。
+  if (params.priorityRanges) {
+    for (const range of params.priorityRanges) {
+      const file = files.get(range.path);
+      if (
+        !file ||
+        range.startLine < file.source.startLine ||
+        range.endLine > file.source.endLine ||
+        range.endLine < range.startLine ||
+        range.endLine - range.startLine > 250
+      )
+        continue;
+      addWindow({
+        ...file,
+        start: range.startLine - file.source.startLine,
+        end: range.endLine - file.source.startLine + 1,
+      });
+    }
+    for (const source of params.existing ?? []) {
+      const file = files.get(source.path);
+      if (
+        !file ||
+        source.startLine < file.source.startLine ||
+        source.endLine > file.source.endLine
+      )
+        continue;
+      addWindow({
+        ...file,
+        start: source.startLine - file.source.startLine,
+        end: source.endLine - file.source.startLine + 1,
+      });
+    }
   }
 
   if (params.includePackageManifests)
