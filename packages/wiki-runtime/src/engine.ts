@@ -85,6 +85,9 @@ type SavePageParams = PageTaskParams & {
   readonly event: JobLogMessage;
 };
 type PageCheckpointParams = { readonly page: WikiPage | undefined };
+type PageQueueOrderParams = PageCheckpointParams & {
+  readonly granularity: WikiSettings['granularity'];
+};
 type QueuedPage = {
   readonly plan: PagePlan;
   readonly readCheckpoint: boolean;
@@ -152,11 +155,14 @@ const draftReviewIssue = '正文已保存，等待首次核验。';
 const cardReviewIssue = '知识卡片未通过证据核验，不参与自动引用。';
 const cardGenerationIssue = '知识卡片生成失败，已保留正文。';
 
-/** 区分还未核验的初稿、没有正文的页面和已经有核验结果的页面。 */
-function pageQueueOrder(params: PageCheckpointParams): number {
-  if (!params.page) return 1;
+/** 深度任务先铺完正文，确保多次恢复时，目录后半段也能进入写作。 */
+function pageQueueOrder(params: PageQueueOrderParams): number {
+  const writeFirst = params.granularity === 'deep';
+  if (!params.page) return writeFirst ? 0 : 1;
   return params.page.review === null && params.page.issues.includes(draftReviewIssue)
-    ? 0
+    ? writeFirst
+      ? 1
+      : 0
     : 2;
 }
 
@@ -253,6 +259,14 @@ export class WikiEngine {
         params.resume && state.job
           ? {
               ...state.job,
+              settings: {
+                ...state.job.settings,
+                pageTimeoutMs: state.settings.pageTimeoutMs,
+                plannerAttemptTimeoutMs: state.settings.plannerAttemptTimeoutMs,
+                totalTimeoutMs: state.settings.totalTimeoutMs,
+                agentJobTimeoutMs: state.settings.agentJobTimeoutMs,
+                stalledMinutes: state.settings.stalledMinutes,
+              },
               status: 'queued',
               updatedAt: timestamp,
               currentPages: [],
@@ -1101,11 +1115,17 @@ export class WikiEngine {
           (usesTechnicalEvidence({ page: plan, settings }) && !hasPageCoverage({ page }))
         );
       });
-      // 先核验未完成的初稿，再补齐缺页，最后处理已有核验结果的页面。
+      // 深度任务先补齐缺页，标准模式先接着核验初稿。已有核验结果的页面排在末尾。
       pending.sort(
         (a, b) =>
-          pageQueueOrder({ page: checkpoints.get(a.id) }) -
-            pageQueueOrder({ page: checkpoints.get(b.id) }) ||
+          pageQueueOrder({
+            page: checkpoints.get(a.id),
+            granularity: settings.granularity,
+          }) -
+            pageQueueOrder({
+              page: checkpoints.get(b.id),
+              granularity: settings.granularity,
+            }) ||
           Number(usesTechnicalEvidence({ page: b, settings })) -
             Number(usesTechnicalEvidence({ page: a, settings })),
       );

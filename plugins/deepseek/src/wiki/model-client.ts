@@ -165,7 +165,7 @@ export class DeepSeekModelClient implements WikiModelClient {
       try {
         value = JSON.parse(fenced ? (fenced[1] ?? '') : response);
       } catch {
-        throw new Error('DSH 模型未返回完整 JSON，Wiki 输出无法解析。');
+        throw new ModelCallExitError({ message: 'DSH 模型未返回完整 JSON。' });
       }
       return params.schema.parse(value);
     } catch (error) {

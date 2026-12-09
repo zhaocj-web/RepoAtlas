@@ -652,3 +652,13 @@
 - RepoAtlas 已规划 48 篇，「包分层与公开入口」首稿包含 6 个小节、2 张 Mermaid 图。通过安装后的 `wiki_source` 逐条读回了该草稿的 41 处源码引用。现有 Qoder 导出包含 24 篇，记录的提交为 `85fe9c82`，本轮 DSH 快照基于 `ceab0073` 及本机工作树，因此只作结构和写法的参考。
 - rn_worker_new 的 DSH 快照与 Qoder 导出均基于 `f12af9c2`，Qoder 导出包含 107 篇。pc_worker_ts 现有 Qoder 导出包含 67 篇，目前 DSH 未登记该根目录。
 - 独立 Headless profile 已安装同一构建，原生工具的聊天调用在模型请求阶段报告默认供应商缺少 API Key。该调用未进入工具执行阶段。DSH Web 的生成任务已通过宿主模型输出首稿。
+
+### 0.2.1 桌面启动恢复（2026-12-09）
+
+- 0.2.0 启用后，桌面启动所需的 `settings/describe` 收到 HTTP 404。RepoAtlas 占用了 DSH 共享 `/api` 拦截器。0.2.1 改为只注册插件自己的精确路由。
+- `pnpm check` 通过。桌面本地安装链接解析到 0.2.1。重启后实际打开左侧 RepoAtlas，显示 RepoAtlas、pc_worker_ts 和 rn_worker_new 三个工作区。使用重新启动的独立 DSH Web Host 验证 `settings/describe` 与 RepoAtlas 的工作区 RPC 均返回成功。
+- 第三个对照任务 pc_worker_ts 已由 0.2.1 启动，在独立验证目录写入 Wiki。RepoAtlas 与 rn_worker_new 保留已运行的任务，统一从修复后的 Host 读取状态。rn_worker_new 目录规划为 140 篇，与 107 篇的 Qoder 基线使用同一提交。比较质量仍需核查正文和来源。
+- rn_worker_new 的「启动、CodePush 与页面恢复」首稿覆盖原生包选择、登录态与导航恢复，含 3 张 Mermaid 图，55 处源码引用均能经 `wiki_source` 读回。Qoder 同题正文集中覆盖构建注入、发布脚本、灰度和回滚。DSH 将发布与校准拆为另一个计划页，相关正文仍在生成。
+- pc_worker_ts 在与 Qoder 相同的 `9c2c0ecd` 提交上规划了 158 篇，Qoder 基线为 67 篇。RepoAtlas 首轮达到 1800 秒总时限，通过修复后的 Host 恢复同一任务，保留已保存的 11 篇和 48 篇目录。
+- rn_worker_new 达到同样的时限后恢复同一任务，140 篇目录和 12 篇正文保留。RepoAtlas 的「包分层与公开入口」恢复后保存了 5 处章节修订及核验结果，状态为已核验。三项目均继续生成。
+- pc_worker_ts 的「系统架构」首稿包含 4 张 Mermaid 图，51 处源码引用均能经 `wiki_source` 读回。它把启动装配、域名改写和运行边界放进架构主线。Qoder 同提交的「架构设计与全局基础设施」与「应用启动链路与生命周期」分别展开全局设施和启动阶段，排障、性能及版本条件更详细。DSH 专项正文仍在生成。
