@@ -687,3 +687,14 @@
 
 - 使用 `dsh plugin --profile repo-atlas-plan-023 add "link:$PWD/plugins/deepseek/dist" --offline` 更新独立验证配置，安装包版本为 0.2.4。安装后重新启动真实 DSH Web Host，使用原独立 Wiki 存储。
 - 经认证 RPC 调用 `list_workspaces`、`wiki_models` 和 `wiki_status` 均成功，原暂停任务仍可读取。本轮未启动 DSH 生成，模板变更后的正文与核验行为尚未在 DSH 实测；只读验证后已关闭本轮宿主。
+
+### Codex 0.3.92 / DSH 0.2.5 逐页详细写作任务（2026-12-09）
+
+- 深度技术页在取证后，根据类型模板、具体页面职责和实际源码制定逐章节写作任务。任务和证据单独保存，写作者逐项展开，核验者逐项返回覆盖结果；目录职责调整时同步丢弃受影响的准备结果。旧稿保留正文并重新核验。
+- `pnpm check`、`git diff --check` 和 `pnpm install:codex` 通过。新启动真实 Codex App Server，加载安装目录中的 0.3.92，成功读取对应界面资源、宿主模型和独立空存储；未保存配置时默认粒度为 `deep`。本轮 Codex 只做只读加载检查。
+- 使用 `dsh plugin --profile repo-atlas-plan-023 add "link:$PWD/plugins/deepseek/dist" --offline` 安装 0.2.5，停止旧验证宿主后重新启动真实 DSH Web Host，Wiki 使用 `/tmp/repo-atlas-writing-025-data` 独立存储。实际打开侧栏 RepoAtlas、项目 Wiki 和已生成正文，均可正常显示。用户桌面宿主及其他生成任务未重启或修改。
+- 经宿主 RPC 对已登记 RepoAtlas 根目录中的核心包及 Codex 工作区读取模块进行有界生成，关闭自动更新、导出和引用。实际使用宿主的 DeepSeek-V4.1-Flash / High，目录为 9 篇，与用户桌面此前的 Codex 模型不同，不作为同模型质量对照。
+- 首篇「归一化 API：normalizeWorkspaces」保存 8 项源码支撑的写作任务。暂停后恢复保留同一任务及已保存任务清单；正文展开字段映射、路径去重顺序、空输入、当前路径三态及读取器交接，12 处不同引用均经安装后的 `wiki_source` 读回。
+- 实测发现准备阶段返回暂未填充任务的章节时会提前触发最终计划的非空校验。已允许补证阶段保留不完整章节，最终写作计划仍要求每章至少一项有引用的任务；重新执行 `pnpm check`、安装并完整重启验证宿主后，同一任务继续生成。「Codex 工作区读取」保存 13 项任务，正文包含 6 个二级章节和 8 个三级小节，26 处不同引用均经 `wiki_source` 读回。
+- 实际保存了 7 篇技术页的写作任务及 8 篇正文。「归一化 API」首次独立核验返回全部 8 个 `task-*` 项，其中 7 项为 `covered`，1 项为 `unsupported`；核验指出图中 platform 参数归属、直接调用与读取器路径规范化边界、来源行段不完整等问题，页面保持未通过。验证任务已暂停并保留检查点，未发布；本轮尚未完成修订后的再核验和知识卡片验收。
+- 本轮尚未据此确认与 Qoder 的整体质量差距已经消除；目录调整触发的准备结果失效、旧稿升级以及较大项目的完整生成仍需进一步实测。

@@ -9,6 +9,7 @@ import {
   outlineRevisionSchema,
   applyOutlineRevision,
   retainPlannedPages,
+  retainPagePreparations,
   pageContext,
   repairOutlinePrompt,
   draftSchema,
@@ -23,6 +24,10 @@ import {
   articleReviewSchema,
   evidenceReviewSchema,
   sourceSelectionSchema,
+  writingBriefSchema,
+  writingPreparationSchema,
+  writingBriefPrompt,
+  validateWritingBrief,
   evidencePrompt,
   coverageIssues,
   hasPageCoverage,
@@ -58,6 +63,7 @@ import type {
   Source,
   SourceRange,
   PlanIssue,
+  WritingBrief,
 } from '@repo-atlas/wiki';
 import type { WikiStore } from './store.ts';
 import type { JobLogMessage } from './job-log.ts';
@@ -129,6 +135,10 @@ type CollectPageEvidenceParams = Pick<
 > & {
   readonly sources: readonly Source[];
   readonly revisionIssues: readonly string[];
+};
+type PrepareWritingParams = PageParams & {
+  readonly sources: readonly Source[];
+  readonly sections: readonly SectionBrief[];
 };
 type CardParams = Pick<
   PageParams,
@@ -682,6 +692,11 @@ export class WikiEngine {
             ...state.job,
             outline,
             pages: retained,
+            pagePreparations: retainPagePreparations({
+              before: params.outline,
+              after: outline,
+              preparations: state.job.pagePreparations ?? [],
+            }),
             planningIssues: [],
             currentPages: [],
             status: 'pages',
@@ -777,6 +792,154 @@ export class WikiEngine {
     };
   }
 
+  /** 取证后制定详细任务；准备结果单独保存，写作中断也不丢失验收依据。 */
+  private async preparePageWriting(params: PrepareWritingParams): Promise<{
+    readonly brief: WritingBrief;
+    readonly sources: readonly Source[];
+  }> {
+    const job = this.options.store.read(params).job;
+    const cached = job?.pagePreparations?.find((item) => item.pageId === params.plan.id);
+    let sources = params.sources;
+    if (cached) {
+      const restored = restoreDraftEvidence({
+        ranges: cached.evidence,
+        sources: params.repairSources,
+      });
+      if (!restored.length) throw new Error('已保存写作任务的证据无法从冻结快照恢复。');
+      sources = selectEvidence({
+        sources: params.repairSources,
+        existing: restored,
+        ranges: sourceCitations({
+          content: `${params.checkpoint?.content ?? ''}\n${params.checkpoint?.issues.join('\n') ?? ''}`,
+          sources: params.repairSources,
+        }),
+        targets: [],
+      });
+      validateWritingBrief({ page: params.plan, brief: cached.brief, sources });
+      return { brief: cached.brief, sources };
+    }
+    if (params.checkpoint?.writingBrief) {
+      const brief = params.checkpoint.writingBrief;
+      sources = selectEvidence({
+        sources: params.repairSources,
+        existing: sources,
+        ranges: brief.sections.flatMap((section) =>
+          section.tasks.flatMap((task) => task.references),
+        ),
+        targets: [],
+      });
+      validateWritingBrief({ page: params.plan, brief, sources });
+      return { brief, sources };
+    }
+    let validationIssue: string | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      params.signal.throwIfAborted();
+      this.options.store.change({
+        root: params.root,
+        event: {
+          level: 'info',
+          message: `正在制定详细写作任务（第 ${attempt + 1} 轮）：${params.plan.title}`,
+        },
+        change: (state) => state,
+      });
+      const result = await this.request({
+        schema: writingPreparationSchema,
+        prompt: writingBriefPrompt({
+          page: params.plan,
+          settings: params.settings,
+          context: pageContext({ outline: params.outline, page: params.plan }),
+          sources,
+          availableRanges: params.availableRanges,
+          sections: params.sections,
+          validationIssue,
+        }),
+        model: params.planner,
+        timeoutMs: params.settings.pageTimeoutMs,
+        signal: params.signal,
+      });
+      if (result.planIssues.length) {
+        const error = new PagePlanError({ issues: result.planIssues, sources });
+        if (error.issues.length) throw error;
+        throw new Error('写作任务的规划反馈缺少已读取的源码证据。');
+      }
+      if (result.missingRanges.length) {
+        const ranges = result.missingRanges;
+        if (
+          ranges.some(
+            (range) =>
+              range.endLine < range.startLine ||
+              range.endLine - range.startLine >= 120 ||
+              !includesEvidenceRange({ sources: params.repairSources, range }),
+          )
+        )
+          throw new Error('写作任务请求的证据超出冻结范围或单段读取预算。');
+        if (ranges.every((range) => includesEvidenceRange({ sources, range })))
+          throw new Error('写作任务重复请求已读证据，已保留检查点。');
+        sources = selectEvidence({
+          sources: params.repairSources,
+          existing: sources,
+          ranges,
+          targets: [],
+        });
+        if (ranges.some((range) => !includesEvidenceRange({ sources, range })))
+          throw new Error('写作任务补读达到材料预算，未把缺证要求交给写作者。');
+        validationIssue =
+          '已按上轮请求补读。请核对实际源码，返回覆盖所有正式章节的完整写作任务。';
+        continue;
+      }
+      let brief: WritingBrief;
+      try {
+        brief = writingBriefSchema.parse({ sections: result.sections });
+        validateWritingBrief({ page: params.plan, brief, sources });
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        validationIssue = error.message.slice(0, 1000);
+        continue;
+      }
+      const preparation = {
+        pageId: params.plan.id,
+        brief,
+        evidence: sources.map((source) => ({
+          path: source.path,
+          startLine: source.startLine,
+          endLine: source.endLine,
+        })),
+      };
+      params.signal.throwIfAborted();
+      this.options.store.change({
+        root: params.root,
+        event: {
+          level: 'info',
+          message: `已保存 ${brief.sections.reduce((total, section) => total + section.tasks.length, 0)} 项详细写作任务：${params.plan.title}`,
+        },
+        change: (state) => {
+          if (
+            state.job?.id !== params.jobId ||
+            !running.has(state.job.status) ||
+            !this.options.store.heartbeat(params)
+          )
+            throw new Error('任务已停止。');
+          return {
+            ...state,
+            job: {
+              ...state.job,
+              pagePreparations: [
+                ...(state.job.pagePreparations ?? []).filter(
+                  (item) => item.pageId !== params.plan.id,
+                ),
+                preparation,
+              ],
+            },
+          };
+        },
+      });
+      return { brief, sources };
+    }
+    throw new Error(
+      `无法完成有源码依据的写作任务：${validationIssue ?? '补读后仍未取得完整计划'}。已保留任务检查点。`,
+    );
+  }
+
   /** 保存本轮页面和核验结果，确保状态、任务及租约仍属于当前写作者。 */
   private savePage(params: SavePageParams): void {
     params.signal.throwIfAborted();
@@ -843,7 +1006,12 @@ export class WikiEngine {
           )
         : params.snapshot.sources;
     const brief =
-      technical && !params.checkpoint?.verified && !savedDraft
+      technical &&
+      !params.checkpoint?.verified &&
+      !savedDraft &&
+      !this.options.store
+        .read(params)
+        .job?.pagePreparations?.some((item) => item.pageId === params.plan.id)
         ? await this.collectPageEvidence({
             ...params,
             sources: checkpointSources,
@@ -867,6 +1035,15 @@ export class WikiEngine {
           })
         : (brief?.sources ?? params.snapshot.sources);
     if (!sources.length) throw new Error('本页缺少可用于写作的冻结源码材料。');
+    const prepared = technical
+      ? await this.preparePageWriting({
+          ...params,
+          sources,
+          sections: brief?.sections ?? [],
+        })
+      : null;
+    const writingBrief = prepared?.brief;
+    if (prepared) sources = prepared.sources;
     let repairDiagram = false;
     for (
       let revision = 0;
@@ -885,6 +1062,7 @@ export class WikiEngine {
           revisionIssues: issues,
           previousDraft,
           sections: brief?.sections ?? [],
+          ...(writingBrief ? { writingBrief } : {}),
           diagramOnly: revision === 2,
         }),
         model: params.writer,
@@ -897,7 +1075,7 @@ export class WikiEngine {
         draft = { content: savedDraft.content, limitations: savedDraft.limitations };
         this.savePage({
           ...params,
-          page: savedDraft,
+          page: { ...savedDraft, ...(writingBrief ? { writingBrief } : {}) },
           event: { level: 'info', message: `继续核验已保存初稿：${params.plan.title}` },
         });
       } else if (previousDraft && result) {
@@ -959,6 +1137,7 @@ export class WikiEngine {
           review: null,
           verified: false,
           issues: [draftReviewIssue],
+          ...(writingBrief ? { writingBrief } : {}),
           ...(params.draftOnly
             ? {
                 draftEvidence: sources.map((source) => ({
@@ -983,6 +1162,7 @@ export class WikiEngine {
           context: pageContext({ outline: params.outline, page: params.plan }),
           content: draft.content,
           sources,
+          ...(writingBrief ? { writingBrief } : {}),
           ...(technical ? { availableRanges: params.availableRanges } : {}),
         }),
         model: params.verifier,
@@ -1010,6 +1190,7 @@ export class WikiEngine {
             content: draft.content,
             sources,
             checks: review.coverage,
+            ...(writingBrief ? { writingBrief } : {}),
           })
         : [];
       const needsEvidence =
@@ -1041,6 +1222,7 @@ export class WikiEngine {
         review,
         verified,
         issues,
+        ...(writingBrief ? { writingBrief } : {}),
         ...(technical ? { coverage: review.coverage } : {}),
       };
       if (!mechanical.length)

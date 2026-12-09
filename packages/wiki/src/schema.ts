@@ -265,6 +265,50 @@ export const sourceSelectionSchema = z
   })
   .readonly();
 
+/** 写作任务必须由实际读过的源码支撑，章节下可按任务展开三级小节。 */
+const writingTaskSchema = z
+  .object({
+    title: z.string().min(1).max(160),
+    instruction: z.string().min(1).max(1200),
+    format: z.enum(['prose', 'example', 'table', 'diagram']),
+    references: z.array(sourceRangeSchema).min(1).max(6).readonly(),
+  })
+  .readonly();
+const writingSectionSchema = z.object({
+  heading: z.string().min(1),
+  tasks: z.array(writingTaskSchema).readonly(),
+});
+export const writingBriefSchema = z
+  .object({
+    sections: z
+      .array(
+        writingSectionSchema
+          .extend({ tasks: z.array(writingTaskSchema).min(1).readonly() })
+          .readonly(),
+      )
+      .min(1)
+      .readonly(),
+  })
+  .readonly();
+export type WritingBrief = z.infer<typeof writingBriefSchema>;
+
+/** 材料不够时先申请冻结行段，不能把未经核对的要求交给写作者。 */
+export const writingPreparationSchema = z
+  .object({
+    sections: z.array(writingSectionSchema.readonly()).readonly(),
+    missingRanges: z.array(sourceRangeSchema).max(12).readonly(),
+    planIssues: z.array(planIssueSchema).max(6).readonly(),
+  })
+  .readonly();
+const pagePreparationSchema = z
+  .object({
+    pageId: z.string(),
+    brief: writingBriefSchema,
+    evidence: z.array(sourceRangeSchema).min(1).readonly(),
+  })
+  .readonly();
+export type PagePreparation = z.infer<typeof pagePreparationSchema>;
+
 const coverageCheckSchema = z
   .object({
     id: z.string().min(1).max(80),
@@ -297,6 +341,7 @@ export const pageSchema = z
     issues: z.array(z.string()).readonly(),
     coverage: z.array(coverageCheckSchema).readonly().optional(),
     draftEvidence: z.array(sourceRangeSchema).readonly().optional(),
+    writingBrief: writingBriefSchema.optional(),
   })
   .readonly();
 export const manifestSchema = z
@@ -346,6 +391,7 @@ export const jobSchema = z
     outline: outlineSchema.nullable(),
     pages: z.array(pageSchema).readonly(),
     message: z.string(),
+    pagePreparations: z.array(pagePreparationSchema).readonly().optional(),
     currentPages: z.array(z.string()).readonly(),
     attemptedHead: z.string().nullable(),
     planningIssues: z.array(planningIssueSchema).readonly().optional(),

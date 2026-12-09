@@ -1,6 +1,7 @@
 import type {
   OutlineRevision,
   PagePlan,
+  PagePreparation,
   Snapshot,
   WikiOutline,
   WikiPage,
@@ -21,6 +22,29 @@ type RetainPagesParams = {
   readonly after: WikiOutline;
   readonly pages: readonly WikiPage[];
 };
+type RetainPreparationsParams = {
+  readonly before: WikiOutline;
+  readonly after: WikiOutline;
+  readonly preparations: readonly PagePreparation[];
+};
+type SameResponsibilitiesParams = {
+  readonly before: WikiOutline;
+  readonly after: WikiOutline;
+  readonly pageId: string;
+};
+
+/** 页面或相邻职责调整后，旧写作任务与旧正文不能跨职责复用。 */
+function sameResponsibilities(params: SameResponsibilitiesParams): boolean {
+  const before = params.before.pages.find((page) => page.id === params.pageId);
+  const after = params.after.pages.find((page) => page.id === params.pageId);
+  return Boolean(
+    before &&
+    after &&
+    JSON.stringify(before) === JSON.stringify(after) &&
+    JSON.stringify(pageContext({ outline: params.before, page: before })) ===
+      JSON.stringify(pageContext({ outline: params.after, page: after })),
+  );
+}
 
 /** 写作与复用共用邻页职责，父子页的范围变化也会使相关旧稿失效。 */
 export function pageContext(params: PageContextParams) {
@@ -139,8 +163,16 @@ export function retainPlannedPages(params: RetainPagesParams): readonly WikiPage
     return (
       plan &&
       JSON.stringify(page.plan) === JSON.stringify(plan) &&
-      JSON.stringify(pageContext({ outline: params.before, page: page.plan })) ===
-        JSON.stringify(pageContext({ outline: params.after, page: plan }))
+      sameResponsibilities({ ...params, pageId: page.plan.id })
     );
   });
+}
+
+/** 未开始正文的准备结果也随目录校准失效，避免恢复时带回旧写作要求。 */
+export function retainPagePreparations(
+  params: RetainPreparationsParams,
+): readonly PagePreparation[] {
+  return params.preparations.filter((preparation) =>
+    sameResponsibilities({ ...params, pageId: preparation.pageId }),
+  );
 }
