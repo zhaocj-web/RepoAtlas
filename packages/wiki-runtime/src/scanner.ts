@@ -101,7 +101,8 @@ type ReadSourcesParams = {
 type OutlineSourcesParams = {
   readonly root: string;
   readonly snapshot: Snapshot;
-  readonly outline: WikiOutline;
+  readonly outline?: WikiOutline;
+  readonly unreadDirectoriesOnly?: boolean;
   readonly signal: AbortSignal;
 };
 type FreezeSourcesParams = {
@@ -243,16 +244,22 @@ export async function readSources(params: ReadSourcesParams): Promise<readonly S
 export async function sampleOutlineSources(
   params: OutlineSourcesParams,
 ): Promise<readonly Source[]> {
-  const planned = params.outline.pages.flatMap((page) => page.relatedPaths);
+  const planned = params.outline?.pages.flatMap((page) => page.relatedPaths) ?? [];
   const knownPaths = new Set([
     ...planned,
     ...params.snapshot.sources.map((source) => source.path),
   ]);
   const plannedDirectories = new Set(planned.map((path) => dirname(path)));
+  const sampledDirectories = new Set(
+    params.snapshot.sources.map((source) => dirname(source.path)),
+  );
   const entry = /^(?:index|main|app|route|router)\.[^.]+$/i;
   const candidates = params.snapshot.tree
     .filter(
-      (path) => !knownPaths.has(path) && !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path),
+      (path) =>
+        !knownPaths.has(path) &&
+        !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path) &&
+        (!params.unreadDirectoriesOnly || !sampledDirectories.has(dirname(path))),
     )
     .map((path) => ({
       path,
@@ -275,13 +282,15 @@ export async function sampleOutlineSources(
   }
   const paths = [...pathsByDirectory.values()];
   const sources: Source[] = [];
-  let budget = 1024 * 1024;
+  let budget = 8 * 1024 * 1024;
   for (let offset = 0; offset < paths.length && budget >= 1024; offset += 24) {
     const batch = await readSources({
       root: params.root,
       paths: paths.slice(offset, offset + 24),
       signal: params.signal,
-      fileByteLimit: 4 * 1024,
+      fileByteLimit: 32 * 1024,
+      // 24 个候选各 32 KiB，避免普通批次预算先耗尽后跳过后面的目录。
+      expanded: true,
       byteBudget: budget,
     });
     for (const source of batch) {

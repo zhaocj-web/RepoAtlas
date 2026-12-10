@@ -199,7 +199,6 @@ function outlineSourceIndex(params: OutlineSourceIndexParams) {
     path: source.path,
     landmarks: source.landmarks
       .filter((item) => !/^import\b/.test(item.text))
-      .slice(0, 8)
       .map((item) => item.text),
   }));
 }

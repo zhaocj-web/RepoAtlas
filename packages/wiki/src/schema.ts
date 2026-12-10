@@ -152,6 +152,73 @@ export const evidenceOutlineSchema = topicOutlineSchema
     pages: z.array(evidencePagePlanSchema).min(1).readonly(),
   })
   .readonly();
+/** 只为需要进一步判断拆分的主题排队，不把所有叶子重复送入模型。 */
+export const hierarchyBranchSchema = z
+  .object({
+    pageId: z.string(),
+    sourcePrefixes: z.array(z.string().min(1)).min(1).readonly(),
+    reason: z.string().min(1).max(600),
+  })
+  .readonly();
+export type HierarchyBranch = z.infer<typeof hierarchyBranchSchema>;
+/** 首轮同时形成业务功能与技术设计地图，后续只展开已识别主题。 */
+const planningTopicSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1).max(160),
+    kind: z.enum(['business', 'technical', 'supporting']),
+    purpose: z.string().min(1).max(600),
+    rootPageId: z.string(),
+    sourcePaths: z.array(z.string()).min(1).readonly(),
+  })
+  .readonly();
+export type PlanningTopic = z.infer<typeof planningTopicSchema>;
+const topicAssignmentSchema = z
+  .object({
+    topicId: z.string(),
+    pageIds: z.array(z.string()).min(1).readonly(),
+  })
+  .readonly();
+export type TopicAssignment = z.infer<typeof topicAssignmentSchema>;
+const planningTopicDraftSchema = planningTopicSchema
+  .unwrap()
+  .omit({ sourcePaths: true })
+  .extend({
+    sourceIds: z
+      .array(z.string().regex(/^s[1-9]\d*$/))
+      .min(1)
+      .readonly(),
+  })
+  .readonly();
+export const hierarchyRootSchema = z
+  .object({
+    outline: evidenceOutlineSchema,
+    branches: z.array(hierarchyBranchSchema).readonly(),
+    topics: z.array(planningTopicDraftSchema).min(1).readonly(),
+  })
+  .readonly();
+export const hierarchyTopicRepairSchema = z
+  .object({
+    assignments: z
+      .array(
+        z
+          .object({ sourceId: z.string().regex(/^s[1-9]\d*$/), topicId: z.string() })
+          .readonly(),
+      )
+      .readonly(),
+    topics: z.array(planningTopicDraftSchema).readonly(),
+    pages: z.array(evidencePagePlanSchema).readonly(),
+  })
+  .readonly();
+export const hierarchyExpansionSchema = z
+  .object({
+    parent: evidencePagePlanSchema,
+    children: z.array(evidencePagePlanSchema).readonly(),
+    branches: z.array(hierarchyBranchSchema).readonly(),
+    missingPaths: z.array(z.string()).max(8).readonly(),
+    coverage: z.array(topicAssignmentSchema).readonly(),
+  })
+  .readonly();
 /** 目录修订统一描述增补、职责修改与合并，允许无需调整。 */
 export const outlineRevisionSchema = z
   .object({
@@ -163,6 +230,12 @@ export const outlineRevisionSchema = z
   })
   .readonly();
 export type OutlineRevision = z.infer<typeof outlineRevisionSchema>;
+export const hierarchyAuditSchema = z
+  .object({
+    revision: outlineRevisionSchema,
+    coverage: z.array(topicAssignmentSchema).readonly(),
+  })
+  .readonly();
 export const snapshotSchema = z
   .object({
     tree: z.array(z.string()).readonly(),
@@ -225,7 +298,22 @@ const sourceRangeSchema = z
   })
   .readonly();
 export type SourceRange = z.infer<typeof sourceRangeSchema>;
-
+/** 保留旧能力识别任务的检查点；新任务按主题逐层规划。 */
+export const capabilitySchema = z
+  .object({
+    id: z.string().min(1),
+    domain: z.string().min(1).max(120),
+    title: z.string().min(1).max(160),
+    kind: z.enum(['business', 'technical', 'supporting']),
+    behavior: z.string().min(1).max(1000),
+    relatedPaths: z.array(z.string()).min(1).max(16).readonly(),
+    references: z.array(sourceRangeSchema).min(1).readonly(),
+  })
+  .readonly();
+export type Capability = z.infer<typeof capabilitySchema>;
+const capabilityAssignmentSchema = z
+  .object({ capabilityId: z.string(), pageIds: z.array(z.string()).min(1).readonly() })
+  .readonly();
 const planIssueSchema = z
   .object({
     kind: z.enum(['unsupported-premise', 'overlap', 'missing-topic']),
@@ -389,6 +477,7 @@ export const jobSchema = z
     settings: settingsSchema,
     snapshot: snapshotSchema.nullable(),
     outline: outlineSchema.nullable(),
+    hierarchyRootDraft: hierarchyRootSchema.optional(),
     pages: z.array(pageSchema).readonly(),
     message: z.string(),
     pagePreparations: z.array(pagePreparationSchema).readonly().optional(),
@@ -398,6 +487,46 @@ export const jobSchema = z
     planRepairCount: z.number().int().nonnegative().optional(),
     outlineReview: z
       .object({ nextGroup: z.number().int().nonnegative(), complete: z.boolean() })
+      .readonly()
+      .optional(),
+    hierarchyPlanning: z
+      .object({
+        version: z.number().int().optional(),
+        topics: z.array(planningTopicSchema).readonly().optional(),
+        coverage: z.array(topicAssignmentSchema).readonly().optional(),
+        branches: z.array(hierarchyBranchSchema).readonly(),
+        nextBranch: z.number().int().nonnegative(),
+        complete: z.boolean(),
+        activeRead: z
+          .object({ pageId: z.string(), paths: z.array(z.string()).readonly() })
+          .readonly()
+          .optional(),
+      })
+      .readonly()
+      .optional(),
+    capabilityInventory: z
+      .object({
+        strategyVersion: z.number().int().optional(),
+        groups: z.array(z.array(z.string()).readonly()).readonly(),
+        nextGroup: z.number().int().nonnegative(),
+        complete: z.boolean(),
+        capabilities: z.array(capabilitySchema).readonly(),
+        activeGroup: z
+          .object({
+            expandedPaths: z.array(z.string()).readonly(),
+            readRounds: z.number().int().nonnegative(),
+            validationIssue: z.string().nullable(),
+          })
+          .readonly()
+          .optional(),
+      })
+      .readonly()
+      .optional(),
+    planningAudit: z
+      .object({
+        complete: z.boolean(),
+        coverage: z.array(capabilityAssignmentSchema).readonly(),
+      })
       .readonly()
       .optional(),
     snapshotPrepared: z.boolean().optional(),

@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import type { z } from 'zod';
 import {
   topicOutlineSchema,
-  evidenceOutlineSchema,
   outlineRevisionSchema,
   applyOutlineRevision,
   retainPlannedPages,
@@ -78,6 +77,8 @@ import {
 } from './scanner.ts';
 import { readSourceAliases, relatedSourcePaths } from './source-dependencies.ts';
 import { exportWiki } from './export.ts';
+import { planDeepWiki } from './planning.ts';
+import type { DeepPlanningParams } from './planning.ts';
 
 type EngineParams = {
   readonly store: WikiStore;
@@ -407,16 +408,27 @@ export class WikiEngine {
     }
   }
 
+  /** 规划器只通过宿主模型与插件存储交互，便于保留每阶段检查点。 */
+  private planningCallbacks(
+    params: RootParams,
+  ): Pick<DeepPlanningParams, 'request' | 'checkpoint' | 'update'> {
+    const root = params.root;
+    return {
+      request: (params) => this.request(params),
+      checkpoint: () => this.options.store.read({ root }).job,
+      update: (params) => this.update({ root, ...params }),
+    };
+  }
+
   /** 清理可选取证线索。目录结构仍有问题时，反馈具体原因并重试一次。 */
   private async plan(params: PlanParams): Promise<PlannedOutline> {
+    if (params.settings.granularity === 'deep')
+      return planDeepWiki({ ...params, ...this.planningCallbacks(params) });
     let validationIssue: string | null = null;
     const knownPaths = new Set(params.snapshot.tree);
     for (let attempt = 0; attempt < 2; attempt++) {
       const draft = await this.request({
-        schema:
-          params.settings.granularity === 'deep'
-            ? evidenceOutlineSchema
-            : topicOutlineSchema,
+        schema: topicOutlineSchema,
         prompt: planPrompt({ ...params, validationIssue }),
         model: params.model,
         timeoutMs: params.settings.plannerAttemptTimeoutMs,
@@ -453,9 +465,7 @@ export class WikiEngine {
           },
           change: (state) => state,
         });
-      return params.settings.granularity === 'deep'
-        ? this.reviewOutline({ ...params, outline })
-        : { outline, snapshot: params.snapshot };
+      return { outline, snapshot: params.snapshot };
     }
     throw new Error('无法生成有效的 Wiki 目录。');
   }
@@ -1457,7 +1467,25 @@ export class WikiEngine {
       let outline = initial.outline;
       if (outline) {
         validateOutline({ outline, snapshot });
-        if (initial.outlineReview && !initial.outlineReview.complete) {
+        if (
+          initial.hierarchyRootDraft ||
+          (initial.hierarchyPlanning && !initial.hierarchyPlanning.complete) ||
+          (!initial.hierarchyPlanning &&
+            initial.capabilityInventory &&
+            !initial.planningAudit?.complete)
+        ) {
+          const planned = await planDeepWiki({
+            ...params,
+            ...this.planningCallbacks(params),
+            signal,
+            settings,
+            snapshot,
+            previous: null,
+            model: planner,
+          });
+          outline = planned.outline;
+          snapshot = planned.snapshot;
+        } else if (initial.outlineReview && !initial.outlineReview.complete) {
           const planned = await this.reviewOutline({
             ...params,
             signal,

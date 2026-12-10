@@ -12,3 +12,5 @@ export {
   sameDiagramProse,
 } from './draft-revision.ts';
 export { usesTechnicalEvidence } from './page-template.ts';
+export * from './hierarchy-planning.ts';
+export * from './planning-topics.ts';
