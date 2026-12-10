@@ -291,7 +291,7 @@ export function hierarchyBranchPrompt(params: BranchPromptParams): string {
     '其他父页先判断是否需要拆分：如果现有父页足以回答读者问题，children、branches 可以为空。只有父子页承担不同读者任务时才建立新的层级。需要拆分时覆盖当前主题的独立子主题，同一操作的步骤、选择器或字段状态通常保留为章节。不得在本轮递归写出孙节点。',
     '对于承接多个技术主题的一级栏目，先按可独立实施的配置、变更和排障任务划分子页。职责相同或必须一起操作的多个技术主题可由同一子页承接；如果可以独立维护，就分别由子页承接，父页只说明共用逻辑、关系和入口。不要把已有的独立技术职责全部列成父页章节。',
     `剩余补读 ${params.remainingReads} 次。仅在无法判断用途或拆分边界时，通过 missingPaths 申请完整文件树中的至多 8 个实现文件；返回补读请求时本轮目录不会保存。额度用完必须停止请求，按实际材料确定职责，不虚构细节。`,
-    'topics 是交给当前页承接的业务和技术主题。coverage 每个 topicId 恰好出现一次，格式为 {topicId,pages:[{pageId,sourcePath}]}。pageId 使用当前父页 ID 或一个新子页 ID；sourcePath 从对应 topic.sourcePaths 原样选择与该页职责直接相关的文件，程序会将其加入对应页来源。同一主题一般有一个主要承接页，确有不同职责才分给多个页面。有独立入口和结果的业务优先由相应子页承接，父页保留共同入口、约束和导航。同一业务的步骤可以留在一篇。需要继续细分的子页仍列入 branches。',
+    'topics 是交给当前页承接的业务和技术主题。coverage 每个 topicId 恰好出现一次，格式为 {topicId,pages:[{pageId,sourcePath,reason?}]}。pageId 使用当前父页或本轮新子页 ID。sourcePath 使用已有 topic.sourcePaths 中的有关文件，或用 reason 说明从当前文件树找到的新实现为何支撑该主题与页面。代码校验路径与可读性。一个主题只有确有不同职责时才分给多个页面。',
     'coverage 记录主题与承接页的归属，同一主题在同一页只列一条代表性来源；其他与页面职责直接相关的来源可填入 relatedPaths。完整主题来源由程序保留，后续细分仍可使用。',
     params.topics.length ? '' : '本分支没有待分配的首轮主题，必须返回 coverage: []。',
     JSON.stringify({

@@ -329,7 +329,15 @@ export const hierarchyExpansionResponseSchema = hierarchyExpansionSchema
           .object({
             topicId: z.string(),
             pages: z
-              .array(z.object({ pageId: z.string(), sourcePath: z.string() }).readonly())
+              .array(
+                z
+                  .object({
+                    pageId: z.string(),
+                    sourcePath: z.string(),
+                    reason: z.string().min(1).max(600).optional(),
+                  })
+                  .readonly(),
+              )
               .min(1)
               .readonly(),
           })
@@ -379,7 +387,7 @@ const planningCandidateSchema = z
   .object({ path: z.string().min(1), group: z.string().min(1).max(200) })
   .readonly();
 export const planningDiscoverySchema = z
-  .object({ candidates: z.array(planningCandidateSchema).min(1).readonly() })
+  .object({ candidates: z.array(planningCandidateSchema).readonly() })
   .readonly();
 export const snapshotSchema = z
   .object({
@@ -658,6 +666,10 @@ export const jobSchema = z
     hierarchyRootDraft: hierarchyRootSchema.optional(),
     hierarchyRootResponse: hierarchyRootResponseSchema.optional(),
     hierarchyRootVersion: z.number().int().optional(),
+    planningDiscovery: z
+      .array(planningDiscoverySchema.unwrap().extend({ group: z.number().int().nonnegative() }).readonly())
+      .readonly()
+      .optional(),
     pages: z.array(pageSchema).readonly(),
     message: z.string(),
     pagePreparations: z.array(pagePreparationSchema).readonly().optional(),

@@ -51,8 +51,14 @@ type EvidenceParams = {
   readonly priorityRanges?: readonly SourceRange[];
 };
 type SourceCatalogParams = { readonly sources: readonly Source[] };
-type GroupSourcesForOutlineParams = SourceCatalogParams & { readonly capacity: number };
-type SplitSourceTreeParams = GroupSourcesForOutlineParams & { readonly depth: number };
+type SourcePathItem = { readonly path: string };
+type GroupSourcesForOutlineParams<T extends SourcePathItem> = {
+  readonly sources: readonly T[];
+  readonly capacity: number;
+};
+type SplitSourceTreeParams<T extends SourcePathItem> = GroupSourcesForOutlineParams<T> & {
+  readonly depth: number;
+};
 type SymbolLinesParams = {
   readonly lines: readonly string[];
   readonly symbol: string;
@@ -132,9 +138,11 @@ export function sourceCatalog(params: SourceCatalogParams) {
 }
 
 /** 沿源码目录树拆开超出单次上下文预算的子树。 */
-function splitSourceTree(params: SplitSourceTreeParams): readonly (readonly Source[])[] {
+function splitSourceTree<T extends SourcePathItem>(
+  params: SplitSourceTreeParams<T>,
+): readonly (readonly T[])[] {
   if (params.sources.length <= params.capacity) return [params.sources];
-  const children = new Map<string, Source[]>();
+  const children = new Map<string, T[]>();
   for (const source of params.sources) {
     const key = source.path.split('/')[params.depth] ?? source.path;
     const siblings = children.get(key) ?? [];
@@ -147,15 +155,15 @@ function splitSourceTree(params: SplitSourceTreeParams): readonly (readonly Sour
 }
 
 /** 尽量保留同一源码模块的文件，并合并能放在一次复查请求内的相邻小组。 */
-export function groupSourcesForOutline(
-  params: GroupSourcesForOutlineParams,
-): readonly (readonly Source[])[] {
+export function groupSourcesForOutline<T extends SourcePathItem>(
+  params: GroupSourcesForOutlineParams<T>,
+): readonly (readonly T[])[] {
   const capacity = Math.max(1, params.capacity);
   const sources = [
     ...new Map(params.sources.map((source) => [source.path, source])).values(),
   ].sort((a, b) => a.path.localeCompare(b.path));
   if (!sources.length) return [];
-  const groups: Source[][] = [];
+  const groups: T[][] = [];
   for (const group of splitSourceTree({ sources, capacity, depth: 0 })) {
     const current = groups.at(-1);
     if (current && current.length + group.length <= capacity) current.push(...group);

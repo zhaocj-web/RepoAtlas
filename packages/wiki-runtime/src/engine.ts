@@ -178,6 +178,7 @@ type AgentRequestParams<T> = RootParams &
 type PlanningModelRequestParams<T> = RootParams &
   GenerateParams<T> & {
     readonly agent?: 'discovery';
+    readonly useSourceTools?: false;
   };
 type SourceAccessParams = RootParams & {
   readonly snapshot: Pick<Snapshot, 'tree' | 'sources'>;
@@ -531,14 +532,15 @@ export class WikiEngine {
     return await this.request({
       ...params,
       agent,
-      ...(job?.snapshot && {
-        sourceAccess: this.sourceAccess({
-          ...params,
-          snapshot: job.snapshot,
-          jobId: job.id,
-          stage: wikiAgentLabels[agent],
+      ...(params.useSourceTools !== false &&
+        job?.snapshot && {
+          sourceAccess: this.sourceAccess({
+            ...params,
+            snapshot: job.snapshot,
+            jobId: job.id,
+            stage: wikiAgentLabels[agent],
+          }),
         }),
-      }),
     });
   }
 
@@ -1130,22 +1132,29 @@ export class WikiEngine {
         const unread = references.filter(
           (range) => !includesEvidenceRange({ sources, range }),
         );
-        if (
-          unread.length &&
-          unread.every(
-            (range) =>
-              range.endLine >= range.startLine &&
-              range.endLine - range.startLine < 120 &&
-              includesEvidenceRange({ sources: params.repairSources, range }),
-          )
-        ) {
-          sources = selectEvidence({
+        const available = unread.filter(
+          (range) =>
+            range.endLine >= range.startLine &&
+            range.endLine - range.startLine <= 250 &&
+            includesEvidenceRange({ sources: params.repairSources, range }),
+        );
+        if (available.length) {
+          const supplied = selectEvidence({
             sources: params.repairSources,
             existing: sources,
-            ranges: unread,
+            ranges: available,
             targets: [],
             priorityRanges: references,
           });
+          if (
+            available.some((range) => includesEvidenceRange({ sources: supplied, range }))
+          ) {
+            sources = supplied;
+            if (attempt === 2) attemptLimit = 4;
+            validationIssue =
+              '已装入写作任务引用的新行段。请先核对正文证据，再返回完整的写作任务。';
+            continue;
+          }
         }
         validateWritingBrief({ page: params.plan, brief, sources });
       } catch (error) {
