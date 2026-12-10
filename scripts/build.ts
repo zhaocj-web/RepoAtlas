@@ -46,7 +46,7 @@ async function buildDeepSeekPlugin(): Promise<void> {
     format: 'esm',
     target: 'node24',
     banner: {
-      js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+      js: "import { createRequire as createRepoAtlasRequire } from 'node:module'; const require = createRepoAtlasRequire(import.meta.url);",
     },
     legalComments: 'eof',
   });

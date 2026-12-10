@@ -288,21 +288,25 @@
     line-height: 1.6;
     overflow-wrap: anywhere;
   }
-  .directory-spinner {
-    width: 12px;
-    height: 12px;
+  .wiki-spinner {
+    width: 10px;
+    height: 10px;
     flex-shrink: 0;
-    margin-top: 3px;
     border: 2px solid var(--wiki-line);
     border-top-color: currentColor;
     border-radius: 50%;
   }
+  .directory-loading .wiki-spinner {
+    width: 12px;
+    height: 12px;
+    margin-top: 3px;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .directory-spinner {
-      animation: directory-spin 0.9s linear infinite;
+    .wiki-spinner {
+      animation: wiki-spin 0.9s linear infinite;
     }
   }
-  @keyframes directory-spin {
+  @keyframes wiki-spin {
     to {
       transform: rotate(360deg);
     }
@@ -662,16 +666,70 @@
     border: 2px solid var(--wiki-muted);
     flex-shrink: 0;
   }
-  .status-dot.is-active {
-    border-top-color: var(--wiki-text);
-    border-right-color: var(--wiki-line);
+  .task-progress {
+    --task-saved: color-mix(in srgb, var(--wiki-text) 38%, var(--wiki-background));
+    margin-bottom: 12px;
   }
-  .wiki-task progress {
-    display: block;
-    width: 100%;
-    height: 3px;
-    accent-color: var(--wiki-text);
-    margin: 0 0 12px;
+  .task-progress-labels {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 6px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--wiki-muted);
+  }
+  .task-progress-labels span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .task-progress-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+  .task-progress-track {
+    position: relative;
+    overflow: hidden;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--wiki-line);
+  }
+  .task-progress .saved {
+    background: var(--task-saved);
+  }
+  .task-progress .verified {
+    background: var(--wiki-text);
+  }
+  .task-progress-fill,
+  .task-progress-pending {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .task-progress-fill {
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .task-progress-fill {
+      transition: transform 180ms ease-out;
+    }
+    .task-progress-pending {
+      width: 30%;
+      background: var(--task-saved);
+      animation: wiki-progress-sweep 1.5s linear infinite;
+    }
+  }
+  @keyframes wiki-progress-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(335%);
+    }
   }
   .task-message {
     font-size: 11px;
@@ -1195,11 +1253,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .wiki-directory nav .directory-item-spinner {
-    width: 10px;
-    height: 10px;
-    margin-top: 0;
   }
   .wiki-directory footer p {
     margin-top: 4px;

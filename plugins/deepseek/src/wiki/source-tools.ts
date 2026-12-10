@@ -2,6 +2,7 @@ import type { ToolCallBlock, ToolSchema } from '@deepseek-ai/dsh-llm/types';
 import { z } from 'zod';
 import { readWikiSource } from '@repo-atlas/wiki-runtime';
 import type { ModelSourceAccess } from '@repo-atlas/wiki-runtime';
+import type { SourceRange } from '@repo-atlas/wiki';
 
 const directoryInput = z
   .object({
@@ -52,6 +53,11 @@ type SearchSourceParams = ModelSourceAccess & z.infer<typeof searchInput>;
 type SourceToolParams = {
   readonly call: ToolCallBlock;
   readonly access: ModelSourceAccess;
+};
+type SourceToolResult = {
+  readonly text: string;
+  readonly isError: boolean;
+  readonly range?: SourceRange;
 };
 
 /** 用相对目录的字面前缀比较快照路径。 */
@@ -107,20 +113,18 @@ function searchSource(params: SearchSourceParams) {
 }
 
 /** 校验模型输入，只读访问调用方提供的任务快照。 */
-export function runWikiSourceTool(params: SourceToolParams) {
+export function runWikiSourceTool(params: SourceToolParams): SourceToolResult {
   const name = params.call.name;
   try {
     const input: unknown = JSON.parse(params.call.arguments);
     if (name === 'wiki_list_files') {
       const args = directoryInput.parse(input);
       const result = listFiles({ ...params.access, ...args });
-      params.access.onToolUse?.({ name });
       return { isError: false, text: JSON.stringify(result) };
     }
     if (name === 'wiki_search_source') {
       const args = searchInput.parse(input);
       const result = searchSource({ ...params.access, ...args });
-      params.access.onToolUse?.({ name });
       return { isError: false, text: JSON.stringify(result) };
     }
     if (name === 'wiki_read_source') {
@@ -132,8 +136,12 @@ export function runWikiSourceTool(params: SourceToolParams) {
       });
       if (result.text.length > 10_000)
         throw new Error('选取的源码较长，请缩小读取行号范围。');
-      params.access.onToolUse?.({ name, path: result.path });
-      return { isError: false, text: JSON.stringify(result) };
+      const range = {
+        path: result.path,
+        startLine: result.startLine,
+        endLine: args.endLine,
+      };
+      return { isError: false, text: JSON.stringify(result), range };
     }
     return { isError: true, text: '当前 Wiki 调用只提供已声明的只读源码工具。' };
   } catch (error) {

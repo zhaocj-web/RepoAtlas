@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { ModelSelection, Snapshot, WikiModel } from '@repo-atlas/wiki';
+import type { ModelSelection, Snapshot, SourceRange, WikiModel } from '@repo-atlas/wiki';
 
 export type SourceToolEvent = {
   readonly name: string;
@@ -9,6 +9,7 @@ export type SourceToolEvent = {
 /** 提供当前任务的已冻结材料，宿主只通过这份数据实现模型读取。 */
 export type ModelSourceAccess = Pick<Snapshot, 'tree' | 'sources'> & {
   readonly onToolUse?: (params: SourceToolEvent) => void;
+  readonly onEvidence?: (params: { readonly ranges: readonly SourceRange[] }) => void;
 };
 
 export type GenerateParams<T> = {
@@ -38,6 +39,7 @@ export class ModelCallExitError extends Error {
 
 /** 生成引擎通过各宿主的模型目录和结构化调用读写 Wiki。 */
 export type WikiModelClient = {
+  readonly sourceTools?: true;
   readonly models: () => Promise<readonly WikiModel[]>;
   readonly generate: <T>(params: GenerateParams<T>) => Promise<T>;
 };

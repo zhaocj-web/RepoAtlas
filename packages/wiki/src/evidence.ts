@@ -382,6 +382,10 @@ export function selectEvidence(params: EvidenceParams): readonly Source[] {
     if (budget <= 0) break;
     const file = files.get(target.path);
     if (!file) continue;
+    if (!target.symbol) {
+      addWindow({ ...file, start: 0, end: Math.min(file.lines.length, 40) });
+      continue;
+    }
     for (const line of symbolLines({ lines: file.lines, symbol: target.symbol })) {
       addWindow({
         ...file,

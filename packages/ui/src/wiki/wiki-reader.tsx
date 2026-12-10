@@ -140,7 +140,7 @@ function DirectoryButton(props: DirectoryButtonProps) {
         {props.entry.plan.title}
       </span>
       {props.entry.generating && (
-        <span className="directory-spinner directory-item-spinner" aria-hidden="true" />
+        <span className="wiki-spinner" aria-hidden="true" />
       )}
     </button>
   );
@@ -257,7 +257,7 @@ export function WikiReader(props: WikiReaderProps) {
         <nav aria-label="Wiki 页面目录">
           {pendingDirectory && (
             <div className="directory-loading" role="status">
-              <span className="directory-spinner" aria-hidden="true" />
+              <span className="wiki-spinner" aria-hidden="true" />
               <span>{pendingDirectory.message}</span>
             </div>
           )}

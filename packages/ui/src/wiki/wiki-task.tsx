@@ -24,6 +24,10 @@ export const wikiTaskStages: Readonly<Record<string, string>> = {
   interrupted: '等待恢复',
 };
 type WikiTaskLogProps = { readonly entries: readonly WikiJobLog[] };
+type WikiTaskProgressProps = {
+  readonly job: WikiJob;
+  readonly active: boolean;
+};
 
 /** 最新记录靠前，轮询更新时可直接查看任务阶段和页面结果。 */
 function WikiTaskLog(props: WikiTaskLogProps) {
@@ -52,19 +56,68 @@ function WikiTaskLog(props: WikiTaskLogProps) {
   );
 }
 
+/** 用同一条进度轨道分别显示已保存正文与已核验正文。 */
+function WikiTaskProgress(props: WikiTaskProgressProps) {
+  const total = props.job.outline?.pages.length ?? 0;
+  const saved = props.job.pages.length;
+  const verified = props.job.pages.filter((page) => page.verified).length;
+  const pending = props.active && !total;
+  const text = total
+    ? `共 ${total} 页，已保存 ${saved} 页，已核验 ${verified} 页`
+    : '目录待规划';
+  return (
+    <div className="task-progress">
+      <div className="task-progress-labels" aria-hidden="true">
+        <span>
+          <i className="task-progress-dot saved" />
+          {total ? `已保存 ${saved} / ${total} 页` : '目录待规划'}
+        </span>
+        {total > 0 && (
+          <span>
+            <i className="task-progress-dot verified" />
+            已核验 {verified} 页
+          </span>
+        )}
+      </div>
+      <div
+        className="task-progress-track"
+        role="progressbar"
+        aria-label="Wiki 生成进度"
+        aria-valuetext={text}
+        {...(total ? { 'aria-valuemax': total, 'aria-valuenow': Math.min(saved, total) } : {})}
+      >
+        {total > 0 && (
+          <>
+            <span
+              className="task-progress-fill saved"
+              style={{ transform: `scaleX(${Math.min(saved, total) / total})` }}
+            />
+            <span
+              className="task-progress-fill verified"
+              style={{ transform: `scaleX(${Math.min(verified, total) / total})` }}
+            />
+          </>
+        )}
+        {pending && <span className="task-progress-pending" />}
+      </div>
+    </div>
+  );
+}
+
 /** 任务摘要使用实际页面计数；未完成的核验结果始终明确显示。 */
 export function WikiTask(props: WikiTaskProps) {
   const job = props.job;
-  const active =
+  const active = Boolean(
     job &&
-    ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status);
+      ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status),
+  );
   return (
     <section className="wiki-task" aria-label="生成任务">
       <div className="task-title">
         <div>
           <p className="secondary">当前任务</p>
           <h2>
-            <span className={`status-dot ${active ? 'is-active' : ''}`} />
+            <span className={active ? 'wiki-spinner' : 'status-dot'} aria-hidden="true" />
             {job ? wikiTaskStages[job.status] : '开始构建项目知识库'}
           </h2>
         </div>
@@ -99,19 +152,11 @@ export function WikiTask(props: WikiTaskProps) {
       </div>
       {job ? (
         <>
-          <progress
-            aria-label="已保存页面"
-            max={job.outline?.pages.length ?? 1}
-            {...(job.outline ? { value: job.pages.length } : {})}
-          />
+          <WikiTaskProgress job={job} active={active} />
           <p className="task-message" role="status">
             {job.currentPages.length ? job.currentPages.join('、') : job.message}
           </p>
           <div className="task-meta">
-            <span>
-              {job.pages.length} / {job.outline?.pages.length ?? '待规划'} 页 ·{' '}
-              {job.pages.filter((page) => page.verified).length} 页已核验
-            </span>
             <span>
               模型{' '}
               {props.models.find((model) => model.model === job.settings.model?.model)

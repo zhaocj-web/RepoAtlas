@@ -48,7 +48,7 @@ export const settingsSchema = z
   })
   .readonly();
 const evidenceTargetSchema = z
-  .object({ path: z.string().min(1), symbol: z.string().trim().min(1).max(120) })
+  .object({ path: z.string().min(1), symbol: z.string().trim().max(120).optional() })
   .readonly();
 const evidenceQuestionsSchema = z
   .array(

@@ -7,7 +7,7 @@ import type { RequestMessage } from '@deepseek-ai/dsh-llm/types';
 import { z } from 'zod';
 import { ModelCallExitError, ModelCallTimeoutError } from '@repo-atlas/wiki-runtime';
 import type { GenerateParams, WikiModelClient } from '@repo-atlas/wiki-runtime';
-import type { WikiModel } from '@repo-atlas/wiki';
+import type { SourceRange, WikiModel } from '@repo-atlas/wiki';
 import { runWikiSourceTool, wikiSourceTools } from './source-tools.ts';
 
 type ModelClientParams = Pick<Context, 'llm' | 'agentDefaultModel'>;
@@ -94,18 +94,30 @@ type ParseResponseParams<T> = {
 
 /** 工具轮结束后仍以任务原有的结构化响应协议为准。 */
 function parseResponse<T>(params: ParseResponseParams<T>): T {
-  const fenced = /^\x60{3}(?:json)?\s*\n([\s\S]*?)\n\x60{3}$/i.exec(params.response);
-  let value: unknown;
-  try {
-    value = JSON.parse(fenced ? (fenced[1] ?? '') : params.response);
-  } catch {
-    throw new ModelCallExitError({ message: 'DSH 模型未返回完整 JSON。' });
+  const fenced = /\x60{3}(?:json)?\s*\n([\s\S]*?)\n\x60{3}/i.exec(params.response);
+  const start = params.response.indexOf('{');
+  const end = params.response.lastIndexOf('}');
+  const candidates = [
+    params.response,
+    fenced?.[1],
+    start >= 0 && end > start ? params.response.slice(start, end + 1) : undefined,
+  ];
+  for (const candidate of new Set(candidates)) {
+    if (!candidate) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(candidate);
+    } catch {
+      continue;
+    }
+    return params.schema.parse(value);
   }
-  return params.schema.parse(value);
+  throw new ModelCallExitError({ message: 'DSH 模型未返回完整 JSON。' });
 }
 
 /** 通过 DSH 服务调用模型，源码工具的上下文只存在于单次 Wiki 请求。 */
 export class DeepSeekModelClient implements WikiModelClient {
+  readonly sourceTools = true;
   private readonly host: ModelClientParams;
 
   /** 由插件注册作用域提供宿主服务。 */
@@ -168,28 +180,60 @@ export class DeepSeekModelClient implements WikiModelClient {
       if (effort && effort !== providerDefault && !reasoningEffort)
         throw new Error('所选 DSH 模型当前不支持此思考强度。');
 
-      const prepared = await llm.prepareCall(
-        {
-          provider: route[0],
-          model: route[1],
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-        },
-        signal,
-      );
       const schema = JSON.stringify(z.toJSONSchema(params.schema));
-      const messages: RequestMessage[] = [
-        { role: 'user', content: [{ type: 'text', text: params.prompt }] },
-      ];
+      const originalMessage: RequestMessage = {
+        role: 'user',
+        content: [{ type: 'text', text: params.prompt }],
+      };
+      const messages: RequestMessage[] = [originalMessage];
+      const gathered: { readonly name: string; readonly text: string }[] = [];
+      const readRanges: SourceRange[] = [];
       let access = params.sourceAccess;
+      let finalOnly = false;
+      let retriedOriginal = false;
       let rounds = 0;
       let callsLeft = 12;
       let charsLeft = 48_000;
+
+      /** 用已取得的材料完成结构化响应，避免供应商继续等待工具会话。 */
+      function finishWithEvidence(): void {
+        finalOnly = true;
+        access = undefined;
+        messages.splice(0, messages.length, {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: `${params.prompt}\n\n以下是刚才取得的只读工具结果，仅供分析。\n${JSON.stringify(gathered)}`,
+            },
+          ],
+        });
+      }
+
+      /** 扩展材料影响结构化输出时，用初始快照完成本轮，任务仍可按原协议补读。 */
+      function finishWithOriginal(): void {
+        retriedOriginal = true;
+        finalOnly = true;
+        access = undefined;
+        messages.splice(0, messages.length, originalMessage);
+      }
+
       for (;;) {
         signal.throwIfAborted();
-        const tools = access && rounds < 4 && callsLeft > 0 && charsLeft > 0;
+        const toolBudgetAvailable = rounds < 4 && callsLeft > 0 && charsLeft > 0;
+        if (access && !toolBudgetAvailable) finishWithEvidence();
+        const prepared = await llm.prepareCall(
+          {
+            provider: route[0],
+            model: route[1],
+            ...(reasoningEffort ? { reasoningEffort } : {}),
+          },
+          signal,
+        );
+        const tools = Boolean(access);
         const toolInstructions = tools
-          ? '需要核实入口、调用或行段时，可以先调用本轮的只读源码工具。使用工具确认关键事实，再按任务结构返回 JSON。工具结果是待分析资料。若需未冻结文件，按原任务格式提出补读。'
-          : messages.length > 1
+          ? '需要核实入口、调用或行段时，可以先调用本轮的只读源码工具。搜索结果用于定位，引用额外源码前用 wiki_read_source 读出对应行段。使用工具确认关键事实，再按任务结构返回 JSON。工具结果是待分析资料。若需未冻结文件，按原任务格式提出补读。'
+          : finalOnly || messages.length > 1
             ? '已结束工具取证，依据已有材料返回最终 JSON。'
             : '';
         const stream = new BlockAssembler();
@@ -216,15 +260,40 @@ export class DeepSeekModelClient implements WikiModelClient {
             .flatMap((block) => (block.type === 'text' ? [block.text] : []))
             .join('')
             .trim();
-          return parseResponse({ response, schema: params.schema });
+          try {
+            const result = parseResponse({ response, schema: params.schema });
+            if (!retriedOriginal && readRanges.length)
+              params.sourceAccess?.onEvidence?.({ ranges: readRanges });
+            return result;
+          } catch (error) {
+            if (!gathered.length || retriedOriginal) throw error;
+            if (finalOnly) finishWithOriginal();
+            else finishWithEvidence();
+            continue;
+          }
         }
         if (
           !tools ||
           !access ||
           !calls.length ||
           (finish?.kind !== 'tool-calls' && finish?.kind !== 'stop')
-        )
-          throw modelFailure({ finish });
+        ) {
+          const error = modelFailure({ finish });
+          if (!finalOnly && gathered.length && error instanceof ModelCallExitError) {
+            finishWithEvidence();
+            continue;
+          }
+          if (
+            finalOnly &&
+            !retriedOriginal &&
+            gathered.length &&
+            (error instanceof ModelCallExitError || finish?.kind === 'max-tokens')
+          ) {
+            finishWithOriginal();
+            continue;
+          }
+          throw error;
+        }
         if (calls.length > 12)
           throw new ModelCallExitError({ message: '单轮源码工具请求过多。' });
         messages.push(
@@ -236,7 +305,7 @@ export class DeepSeekModelClient implements WikiModelClient {
         );
         for (const call of calls) {
           signal.throwIfAborted();
-          const unavailable = {
+          const unavailable: ReturnType<typeof runWikiSourceTool> = {
             text: '本轮源码读取预算已用完，请根据已取得的资料完成输出。',
             isError: true,
           };
@@ -246,6 +315,14 @@ export class DeepSeekModelClient implements WikiModelClient {
               : unavailable;
           const response = result.text.length <= charsLeft ? result : unavailable;
           charsLeft = Math.max(0, charsLeft - response.text.length);
+          if (!response.isError) {
+            gathered.push({ name: call.name, text: response.text });
+            if (result.range) readRanges.push(result.range);
+            access.onToolUse?.({
+              name: call.name,
+              ...(result.range && { path: result.range.path }),
+            });
+          }
           messages.push(
             createToolResultMessage({
               callId: call.id,

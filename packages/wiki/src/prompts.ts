@@ -113,10 +113,10 @@ export function planPrompt(params: PlanPromptParams): string {
     unifiedPlanningGuidance,
     'pageTypes 列出输出可用的页面类型，不代表固定目录、章节或图表。按源码和本页职责选取内容，再明确写入 readerQuestion、scope、sections 与 evidenceQuestions；已经委托给其他页的问题不得再次列为本页取证任务。',
     deep
-      ? '深度模式：充分展开核心子系统、API、测试与扩展点，按源码中的独立主题决定页数。以本页实际负责的问题为依据，为技术页的 evidenceQuestions 按实际需要提供不超过 6 个可独立核对的开发问题和取证 targets。涉及多个模块时，分别给出真实入口、实现与失败分支所在文件的线索。每个 target 只填本页 relatedPaths 中的 path 和原样符号名 symbol（如函数、类型、状态字段）；资料不足时可省略该线索。在总览或快速上手中也按实际事实需要决定是否填写证据问题。禁止填命令、正则或臆造行号。'
+      ? '深度模式：充分展开核心子系统、API、测试与扩展点，按源码中的独立主题决定页数。以本页实际负责的问题为依据，为技术页的 evidenceQuestions 按实际需要提供不超过 6 个可独立核对的开发问题和取证 targets。涉及多个模块时，分别给出真实入口、实现与失败分支所在文件的线索。每个 target 只使用本页 relatedPaths 中的 path。能确认函数、类型或状态字段时填写原样 symbol，仅能确认文件时保留 path。在总览或快速上手中也按实际事实需要决定是否填写证据问题。禁止填命令、正则或臆造行号。'
       : '标准模式：优先覆盖核心主题和复杂子系统，按源码中的实际内容决定页数。',
     '每页用 delegatedTopics 指明交给其他正文页负责的问题与 pageId，无委托时返回空数组。拆出子页时同步收窄父页的 scope、sections 和 evidenceQuestions，父页解释共同入口与协作，子页解释具体操作、契约和异常。',
-    '每页必须有 readerQuestion、scope、sections 和真实 relatedPaths。由源码决定页数、目录层级和每页章节数。所有节点都有独立可阅读的正文，id 使用小写英文连字符，父子关系无环。',
+    '每页必须有 readerQuestion、scope、sections 和真实 relatedPaths。id 使用小写英文连字符，relatedPageIds 只填写实际存在的页面 ID，父子关系无环。',
     'relatedPaths 和取证 targets 的路径逐字使用 material.tree 中的条目。某个解释只在接口入口有证据时，列出该入口，并把剩余细节交给取证阶段。',
     ...(deep
       ? [
@@ -219,7 +219,7 @@ export function outlineCoveragePrompt(params: OutlineCoveragePromptParams): stri
     outlineRevisionGuidance,
     'pageTypes 只列出合法类型，先根据实际职责决定是否增删专题和如何组织内容。',
     '仅修改本组有证据的专题及其父页、关联页。新专题必须有 sourceIndex 中的核心路径；已有专题保留仍有效的其他来源。按独立读者问题拆分，同一操作的步骤或同一契约的字段保留为章节。不要因文件多、标题相近或路径重合机械拆分或合并。',
-    '每个新增专题至少列一个 sourceIndex 中的核心路径，并为主要行为写出可独立核对的 readerQuestion、scope、sections 和 evidenceQuestions。dependencyIndex 是该批实现直接引用的已读材料，可补充跨文件证据。relatedPaths 和 targets 逐字使用两个索引之一的路径，target 的 symbol 使用源码中的声明名。仅凭文件名不能确认功能。',
+    '每个新增专题至少列一个 sourceIndex 中的核心路径，并为主要行为写出可独立核对的 readerQuestion、scope、sections 和 evidenceQuestions。dependencyIndex 是该批实现直接引用的已读材料，可补充跨文件证据。relatedPaths 和 targets 逐字使用两个索引之一的路径，能确认具体声明时在 target 中填写原样 symbol。仅凭文件名不能确认功能。',
     JSON.stringify({
       planned,
       sourceIndex: outlineSourceIndex({ sources: params.snapshot.sources }),
@@ -304,7 +304,7 @@ export function pagePrompt(params: PagePromptParams): string {
     readabilityGuidance,
     mermaidGuidance,
     'context 给出父页、子页和关联页的职责。delegatedTopics 的问题保留本页理解所需的最小调用上下文、关键输入输出和交接，再链接负责页，不重复其完整算法或故障清单。不能用“详见其他页”替代本页解释。章节必须围绕已确认的实现；不能为满足规划而编写不存在功能的排障或未来建设方案。',
-    '以模型规划的 page.sections 为正式章节。覆盖所有声明章节。每处引用用反引号包裹 `path:Lx-Ly`，范围必须来自同一个给定行段。材料不足在 limitations 明示。不要声称代码已运行或接口已验证。',
+    '以模型规划的 page.sections 为正式章节。覆盖所有声明章节。每处引用用反引号包裹 `path:Lx-Ly`，引用应来自已提供的源码行段，或本轮通过只读工具实际读到的行段。材料不足在 limitations 明示。不要声称代码已运行或接口已验证。',
     params.settings.language === 'zh'
       ? '来源另起一个 Markdown 引用块。第一行只有 > **小节来源**（图表及说明后用 > **图表来源**，代码、命令或请求示例后用 > **示例来源**）。每个引用在下一行单独写成 > - `path:Lx-Ly`，一行只放一处，来源块前留空行。正文句尾和表格单元格不用引用。'
       : 'Use a separate Markdown blockquote for sources. Put only > **Section sources**, > **Figure sources** or > **Example sources** on the first line. Then put each citation on its own line as > - `path:Lx-Ly`. Leave a blank line before each source block. Keep source tokens out of prose and table cells.',
