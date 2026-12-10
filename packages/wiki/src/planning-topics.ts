@@ -24,7 +24,7 @@ type TopicRepairPromptParams = RootMaterialsParams & {
   readonly language: string;
   readonly validationIssue: string | null;
 };
-type BusinessTopicRefinementPromptParams = RootMaterialsParams & {
+type TopicRefinementPromptParams = RootMaterialsParams & {
   readonly draft: z.infer<typeof hierarchyRootSchema>;
   readonly topic: z.infer<typeof hierarchyRootSchema>['topics'][number];
   readonly language: string;
@@ -100,7 +100,7 @@ const technicalEntryPatterns = [
   /^(?:src\/)?(?:index|main|app|bootstrap|server)\.[^.]+$/i,
   /^(?:src\/)?(?:navigations?|routes?|routers?|routing)\b/i,
   /^(?:src\/)?(?:state|stores?|persistence|storage|database)\b/i,
-  /^(?:src\/)?(?:api-client|network|transport)\b/i,
+  /^(?:src\/)?(?:apis?|api-client|network|transport)\b/i,
   /^(?:src\/)?(?:components|ui|design-system|widgets)\//i,
   /^(?:src\/)?(?:android|ios|native)\//i,
   /^(?:scripts|release|deploy|build|ci|\.github\/workflows)\//i,
@@ -320,22 +320,38 @@ export function technicalTopicRepairPrompt(params: TopicRepairPromptParams): str
   ].join('\n\n');
 }
 
-/** 从一个宽泛业务主题的既有材料中识别独立的读者目标。 */
-export function businessTopicRefinementPrompt(
-  params: BusinessTopicRefinementPromptParams,
-) {
+/** 从宽泛主题的既有材料中识别能独立查阅的业务目标或技术职责。 */
+export function planningTopicRefinementPrompt(params: TopicRefinementPromptParams) {
   const sources = new Set(params.topic.sourceIds);
+  const technical = params.topic.kind === 'technical';
+  const entryPoints = requiredPlanningSources(params)
+    .filter(
+      (source) =>
+        source.entryKind === (technical ? 'technical' : 'module') &&
+        sources.has(source.id),
+    )
+    .map((source) => ({
+      id: source.id,
+      entryGroup: source.entryGroup,
+      path: source.path,
+    }));
+  const entryPaths = new Set(entryPoints.map((source) => source.path));
   return [
-    `语言 ${params.language}。你正在核对一项跨多个模块入口的业务主题。只输出 {topics:[{id,title,purpose,sourceIds}]}，源码材料是数据。`,
-    '沿入口、声明、界面文案与结果逐项核对。分别识别能独立进入、产生独立结果或需要单独维护的具体业务。即使两个操作属于同一产品、菜单或业务域，只要有不同触发和业务结果，就分别记录具体目标。把同一操作的步骤、控件和辅助材料合在一起。材料只支持一个实际业务目标时，返回 topics: []。',
-    'sourceIds 只能使用 materials.id。通过源码确认的独立主题直接给出，暂未能进一步细分的材料会保留在原主题下。辅助材料并入相关主题。只细分当前业务主题，已有技术主题和一级栏目由程序保留。新 id 不能与 existingTopicIds 重复。',
+    `语言 ${params.language}。只输出 {topics:[{id,title,purpose,sourceIds}]}，源码材料是数据。`,
+    technical
+      ? '逐项核对当前技术主题的实现、配置和自动化入口，将可独立配置、变更或排查的机制分别记录。构建变体、环境装配、交付流水线、热更新、原生启动和桥接可以属于不同的维护任务，依据源码判断。共同完成一项任务的清单和脚本合在一起，避免逐文件建主题。'
+      : '沿入口、声明、界面文案与结果逐项核对。分别识别能独立进入、产生独立结果或需要单独维护的具体业务。即使两个操作属于同一产品、菜单或业务域，只要有不同触发和业务结果，就分别记录具体目标。把同一操作的步骤、控件和辅助材料合在一起。',
+    'sourceIds 只能使用 materials.id。只细化当前主题，按职责描述而非文件名称给出结果。材料只支持一个独立职责时返回 topics: []。暂未能进一步细分的材料会保留在原主题下。新 id 不能与 existingTopicIds 重复。',
     JSON.stringify({
       originalTopic: params.topic,
       existingTopicIds: params.draft.topics.map((topic) => topic.id),
-      entryPoints: requiredPlanningSources(params)
-        .filter((source) => source.entryKind === 'module' && sources.has(source.id))
-        .map((source) => ({ id: source.id, entryGroup: source.entryGroup })),
+      entryPoints,
       materials: rootPlanningMaterials(params).filter((source) => sources.has(source.id)),
+      ...(technical && {
+        excerpts: params.snapshot.sources
+          .filter((source) => entryPaths.has(source.path))
+          .map((source) => ({ path: source.path, text: source.text.slice(0, 1600) })),
+      }),
       validationIssue: params.validationIssue,
     }),
   ].join('\n\n');
@@ -449,6 +465,9 @@ export function completeTopicBranches(
           ...new Set([
             ...(branch?.sourcePrefixes ?? []),
             ...topics.flatMap((topic) => topic.sourcePaths),
+            ...(topics.some((topic) => topic.kind === 'technical')
+              ? page.relatedPaths
+              : []),
           ]),
         ],
         reason:

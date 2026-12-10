@@ -1,6 +1,6 @@
 {
   "name": "dsh-repo-atlas",
-  "version": "0.2.44",
+  "version": "0.2.46",
   "description": "RepoAtlas workspace browser and Wiki generation for DeepSeek Harness.",
   "private": true,
   "type": "module",

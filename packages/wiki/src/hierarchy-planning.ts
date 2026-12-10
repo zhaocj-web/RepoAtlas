@@ -159,7 +159,7 @@ export function hierarchyRootPrompt(params: RootPromptParams): string {
     `页面 type 只使用 ${classification.pages.element.shape.type.options.join(' / ')}。主题 kind 只使用 ${classification.topics.element.shape.kind.options.join(' / ')}。每个字段只填一个枚举值。`,
     `有实际业务功能时只建立一个一级栏目「${businessRootTitle(params)}」，所有 kind=business 的 topic.rootPageId 都指向它。登录、组织、工地、营销等具体业务域只是粒度示例，实际存在的业务域留到下一层；不得将任何具体业务域单独放到一级，也不得把一级业务栏目当作唯一 topic。栏目正文介绍各业务域的入口和协作关系。概览、快速开始及独立技术体系根据源码另行组织；没有业务功能的工具或库无需建立空栏目。`,
     '依据项目入口、配置、说明与完整文件树识别实际业务功能和技术设计。topics 记录具体业务目标、技术机制及辅助材料归属，包含 id、title、kind、purpose、rootPageId、sourceIds。sourceIds 仅填写 materials.id 的 s 开头编号，sourcePrefixes 才用于目录或文件前缀。requiredSourceIds 是必须承接的业务或模块入口，其余材料只选支撑主题的关键线索。每个业务 topic 对应一个有触发入口、目标和结果的功能，每个技术 topic 对应一个有明确职责的机制。多个不同目标不能用一个笼统 topic 代替，依据实现区分业务入口和技术机制。',
-    'technicalEntries 是独立检查的技术入口，每个 id 都由 technical 主题承接。按实际工程实现规划启动、导航、平台集成、构建和交付等技术体系；同一机制的入口可合并，能独立维护和排查的机制分别记录。一级业务栏目与已有技术体系并列。',
+    'technicalEntries 是独立检查的技术入口，每个 id 都由 technical 主题承接。同一技术栏目可以承接多个主题。按源码分别记录启动、导航、平台集成、构建和交付等能独立配置、变更或排查的机制；共同完成同一维护任务的入口合并。一级业务栏目与已有技术体系并列。',
     '遇到移动端工程清单时检查依赖装配、构建变体与产物。承接这些清单的技术主题应说明构建与交付职责，单独规划能独立维护的环节，并保留原生运行时初始化与桥接的主题。',
     JSON.stringify({
       tree: params.snapshot.tree,
@@ -192,6 +192,7 @@ export function hierarchyBranchPrompt(params: BranchPromptParams): string {
     'parent 和每个 child 都必须填写 scope，写出它独立负责的问题和内容边界。',
     `如果 parent 是一级栏目「${businessRootTitle(params)}」，保留栏目标题，按实际业务域建立二级页；只有一个业务域也保留对应二级页。请先将 topics 中的具体业务分配到有对应源码的二级页，一级栏目说明领域协作和导航。每个二级页统领同域业务功能，再按独立操作或规则决定是否细分。`,
     '其他父页先判断是否需要拆分：没有多项独立读者目标时 children、branches 返回空数组，完善父页即可。只有一个子主题时合入父页，避免重复层级。需要拆分时覆盖当前主题的独立子主题，同一操作的步骤、选择器或字段状态通常保留为章节。不得在本轮递归写出孙节点。',
+    '对于承接多个技术主题的一级栏目，先按可独立实施的配置、变更和排障任务划分子页。职责相同或必须一起操作的多个技术主题可由同一子页承接；如果可以独立维护，就分别由子页承接，父页只说明共用逻辑、关系和入口。不要把已有的独立技术职责全部列成父页章节。',
     ...(usesBuildManifests
       ? [
           '当前材料含移动端构建清单。结合现有自动化或发布脚本判断：依赖装配、Android 与 iOS 打包配置、签名与产物、CI、热更新等各有独立入口时，分别由对应子页承接。页面标题与范围必须能在实际源码中定位。',
@@ -199,6 +200,7 @@ export function hierarchyBranchPrompt(params: BranchPromptParams): string {
       : []),
     `剩余补读 ${params.remainingReads} 次。仅在无法判断用途或拆分边界时，通过 missingPaths 申请完整文件树中的至多 8 个实现文件；返回补读请求时本轮目录不会保存。额度用完必须停止请求，按实际材料确定职责，不虚构细节。`,
     'topics 是交给当前页承接的业务和技术主题。coverage 每个 topicId 恰好出现一次，格式为 {topicId,pages:[{pageId,sourcePath}]}。pageId 使用当前父页 ID 或一个新子页 ID；sourcePath 从对应 topic.sourcePaths 原样选择与该页职责直接相关的文件，程序会将其加入对应页来源。同一主题一般有一个主要承接页，确有不同职责才分给多个页面。有独立入口和结果的业务优先由相应子页承接，父页保留共同入口、约束和导航。同一业务的步骤可以留在一篇。需要继续细分的子页仍列入 branches。',
+    'coverage 记录主题与承接页的归属，同一主题在同一页只列一条代表性来源；其他与页面职责直接相关的来源可填入 relatedPaths。完整主题来源由程序保留，后续细分仍可使用。',
     params.topics.length ? '' : '本分支没有待分配的首轮主题，必须返回 coverage: []。',
     JSON.stringify({
       topics: params.topics,

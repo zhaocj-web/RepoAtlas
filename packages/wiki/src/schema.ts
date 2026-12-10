@@ -81,9 +81,6 @@ const pageTypeSchema = z.enum([
   'extension',
 ]);
 
-/** 单页选取代表性来源，完整主题范围由目录规划记录。 */
-export const pageRelatedPathLimit = 24;
-
 export const pagePlanSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
@@ -94,7 +91,7 @@ export const pagePlanSchema = z
     type: pageTypeSchema,
     parentId: z.string().nullable(),
     sections: z.array(z.string()).min(1).readonly(),
-    relatedPaths: z.array(z.string()).min(1).max(pageRelatedPathLimit).readonly(),
+    relatedPaths: z.array(z.string()).min(1).readonly(),
     relatedPageIds: z.array(z.string()).readonly(),
     delegatedTopics: z
       .array(
@@ -186,7 +183,7 @@ const planningTopicDraftSchema = planningTopicSchema
       .readonly(),
   })
   .readonly();
-export const businessTopicRefinementSchema = z
+export const planningTopicRefinementSchema = z
   .object({
     topics: z
       .array(
@@ -203,6 +200,26 @@ export const hierarchyRootSchema = z
     outline: evidenceOutlineSchema,
     branches: z.array(hierarchyBranchSchema).readonly(),
     topics: z.array(planningTopicDraftSchema).min(1).readonly(),
+  })
+  .readonly();
+/** 一级复查只重新组织已经有源码的技术主题，并规划独立的项目总览。 */
+const hierarchyRootPageSchema = evidencePagePlanSchema
+  .unwrap()
+  .omit({ parentId: true, relatedPageIds: true, delegatedTopics: true, evidenceQuestions: true })
+  .readonly();
+export const hierarchyRootReviewSchema = z
+  .object({
+    overview: hierarchyRootPageSchema,
+    groups: z
+      .array(
+        z
+          .object({
+            page: hierarchyRootPageSchema,
+            topicIds: z.array(z.string()).min(1).readonly(),
+          })
+          .readonly(),
+      )
+      .readonly(),
   })
   .readonly();
 /** 暂存原始一级规划，允许只纠正分类字段后再提交严格校验。 */
@@ -630,6 +647,7 @@ export const jobSchema = z
         branches: z.array(hierarchyBranchSchema).readonly(),
         nextBranch: z.number().int().nonnegative(),
         complete: z.boolean(),
+        rootReviewed: z.boolean().optional(),
         activeRead: z
           .object({ pageId: z.string(), paths: z.array(z.string()).readonly() })
           .readonly()

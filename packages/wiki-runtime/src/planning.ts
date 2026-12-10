@@ -3,8 +3,6 @@ import {
   applyHierarchyExpansion,
   applyOutlineRevision,
   applyTopicRepair,
-  businessTopicRefinementPrompt,
-  businessTopicRefinementSchema,
   completeBranchPageScope,
   completeTopicBranches,
   evidenceOutlineSchema,
@@ -23,7 +21,8 @@ import {
   normalizeHierarchyEvidence,
   normalizeOutlineNavigation,
   normalizePlanningTopics,
-  pageRelatedPathLimit,
+  planningTopicRefinementPrompt,
+  planningTopicRefinementSchema,
   requiredPlanningSources,
   technicalTopicRepairPrompt,
   technicalTopicRepairSchema,
@@ -108,16 +107,12 @@ type BranchPageEvidenceParams = {
   readonly paths: readonly string[];
 };
 
-/** 优先保留已绑定的主题证据，再用剩余空间保留页面补充来源。 */
+/** 保留已绑定的主题证据和页面补充来源，读取时再按材料预算选择片段。 */
 function completeBranchPageEvidence(params: BranchPageEvidenceParams) {
   const page = completeBranchPageScope({ page: params.page });
-  const paths = [...new Set(params.paths)];
-  if (paths.length > pageRelatedPathLimit)
-    throw new Error(`页面“${page.title}”承接的独立证据过多，请分给对应子页。`);
-  const relatedPaths = [...new Set([...paths, ...page.relatedPaths])];
   return {
     ...page,
-    relatedPaths: relatedPaths.slice(0, pageRelatedPathLimit),
+    relatedPaths: [...new Set([...params.paths, ...page.relatedPaths])],
   };
 }
 
@@ -368,24 +363,24 @@ async function requestTopicRepair(params: RepairMissingTopicsParams) {
   };
 }
 
-type BusinessTopicRefinementParams = ValidateRootDraftParams & {
+type TopicRefinementParams = ValidateRootDraftParams & {
   readonly topic: ValidateRootDraftParams['draft']['topics'][number];
 };
 
-/** 细化跨模块的业务主题，保留现有目录和原主题的全部材料。 */
-async function refineBusinessTopic(params: BusinessTopicRefinementParams) {
+/** 细化横跨不同入口的主题，保留一级归属与已有材料。 */
+async function refinePlanningTopic(params: TopicRefinementParams) {
   const topic = params.topic;
   const originalSources = new Set(topic.sourceIds);
   params.update({
-    job: { message: `正在核对“${topic.title}”下的独立业务目标。` },
+    job: { message: `正在核对“${topic.title}”下可独立查阅的职责。` },
   });
   let validationIssue: string | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await requestPlanningResult({
       ...params,
-      schema: businessTopicRefinementSchema,
+      schema: planningTopicRefinementSchema,
       timeoutMs: params.settings.plannerAttemptTimeoutMs,
-      prompt: businessTopicRefinementPrompt({
+      prompt: planningTopicRefinementPrompt({
         ...params,
         topic,
         language: params.settings.language,
@@ -407,21 +402,26 @@ async function refineBusinessTopic(params: BusinessTopicRefinementParams) {
       refinements.some((item) => existingIds.has(item.id))
     ) {
       validationIssue =
-        '请给有源码支撑的具体业务目标使用全新主题 ID；确只有一个业务目标时返回空数组。';
+        '请为有源码支撑的独立职责使用全新主题 ID；确只有一个独立职责时返回空数组。';
       continue;
     }
-    const draft = hierarchyRootSchema.parse({
+    const candidate = hierarchyRootSchema.safeParse({
       ...params.draft,
       topics: [
         ...params.draft.topics.filter((item) => item.id !== topic.id),
         ...(remaining.length ? [{ ...topic, sourceIds: remaining }] : []),
         ...refinements.map((item) => ({
           ...item,
-          kind: 'business',
+          kind: topic.kind,
           rootPageId: topic.rootPageId,
         })),
       ],
     });
+    if (!candidate.success) {
+      validationIssue = candidate.error.message;
+      continue;
+    }
+    const draft = candidate.data;
     try {
       normalizePlanningTopics({ snapshot: params.snapshot, result: draft });
     } catch (error) {
@@ -433,7 +433,7 @@ async function refineBusinessTopic(params: BusinessTopicRefinementParams) {
     params.update({
       job: {
         hierarchyRootDraft: draft,
-        message: `保留原有一级栏目，将业务主题细化为 ${refinements.length} 项实际目标。`,
+        message: `保留原有一级栏目，细化出 ${refinements.length} 项独立职责。`,
       },
     });
     return draft;
@@ -444,22 +444,22 @@ async function refineBusinessTopic(params: BusinessTopicRefinementParams) {
   return params.draft;
 }
 
-/** 每个跨模块主题独立核对，单模块主题按正常分支继续判断。 */
-async function refineBroadBusinessTopics(params: ValidateRootDraftParams) {
-  const entryGroups = new Map(
-    requiredPlanningSources(params)
-      .filter((source) => source.entryKind === 'module')
-      .map((source) => [source.id, source.entryGroup]),
+/** 仅核对横跨多个相关入口组的主题，每组仍可包含多个协作文件。 */
+async function refineBroadPlanningTopics(params: ValidateRootDraftParams) {
+  const entries = new Map(
+    requiredPlanningSources(params).map((source) => [source.id, source]),
   );
   let draft = params.draft;
   for (const topic of params.draft.topics) {
-    if (topic.kind !== 'business') continue;
+    if (topic.kind === 'supporting') continue;
+    const entryKind = topic.kind === 'technical' ? 'technical' : 'module';
     const groups = new Set(
-      topic.sourceIds
-        .map((id) => entryGroups.get(id))
-        .filter((group) => group !== undefined),
+      topic.sourceIds.flatMap((id) => {
+        const entry = entries.get(id);
+        return entry?.entryKind === entryKind ? [entry.entryGroup] : [];
+      }),
     );
-    if (groups.size > 1) draft = await refineBusinessTopic({ ...params, draft, topic });
+    if (groups.size > 1) draft = await refinePlanningTopic({ ...params, draft, topic });
   }
   return draft;
 }
@@ -690,7 +690,7 @@ export async function planDeepWiki(
       throw new Error(
         `首轮主题尚未补齐，已保存原结果，恢复只补遗漏：${repairIssue ?? validationIssue}`,
       );
-    draft = await refineBroadBusinessTopics({ ...params, snapshot, draft });
+    draft = await refineBroadPlanningTopics({ ...params, snapshot, draft });
     topics = normalizePlanningTopics({ snapshot, result: draft });
     outline = draft.outline;
     const requiredRootIds = new Set(
