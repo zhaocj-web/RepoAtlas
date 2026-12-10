@@ -134,7 +134,7 @@ export function applyOutlineRevision(params: OutlineRevisionParams): WikiOutline
       };
     });
   const outline = { ...params.outline, pages };
-  validateOutline({ outline, snapshot: params.snapshot, topicOnly: true });
+  validateOutline({ outline, snapshot: params.snapshot });
   return outline;
 }
 

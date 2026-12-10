@@ -15,7 +15,6 @@ type ResolveModelParams = {
 type ValidateOutlineParams = {
   readonly outline: WikiOutline;
   readonly snapshot: Snapshot;
-  readonly topicOnly?: boolean;
 };
 type NormalizeOutlineNavigationParams = { readonly outline: WikiOutline };
 type FilterPageLinksParams = {
@@ -106,13 +105,6 @@ export function validateOutline(params: ValidateOutlineParams): void {
   const knownPaths = new Set(params.snapshot.tree);
   const checkedAncestors = new Set<string>();
   for (const page of pages) {
-    if (
-      params.topicOnly &&
-      /^(?:(?:使用者?|用户|开发者?)指南|(?:user|developer)(?:'s)?\s+guide)$/i.test(
-        page.title.trim(),
-      )
-    )
-      throw new Error(`页面“${page.title}”应替换为具体的功能、构建或维护专题。`);
     const unknownPaths = page.relatedPaths.filter((path) => !knownPaths.has(path));
     if (unknownPaths.length)
       throw new Error(`目录引用未知文件：${page.title}（${unknownPaths.join('、')}）`);

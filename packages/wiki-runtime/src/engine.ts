@@ -479,7 +479,7 @@ export class WikiEngine {
         knownPaths,
       });
       try {
-        validateOutline({ outline, snapshot: params.snapshot, topicOnly: true });
+        validateOutline({ outline, snapshot: params.snapshot });
       } catch (error) {
         if (attempt > 0 || params.signal.aborted || !(error instanceof Error))
           throw error;

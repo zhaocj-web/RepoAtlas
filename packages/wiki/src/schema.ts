@@ -202,20 +202,25 @@ export const hierarchyRootSchema = z
     topics: z.array(planningTopicDraftSchema).min(1).readonly(),
   })
   .readonly();
-/** 一级复查只重新组织已经有源码的技术主题，并规划独立的项目总览。 */
+/** 一级复查允许模型按源码调整尚未展开的栏目。 */
 const hierarchyRootPageSchema = evidencePagePlanSchema
   .unwrap()
-  .omit({ parentId: true, relatedPageIds: true, delegatedTopics: true, evidenceQuestions: true })
+  .omit({
+    parentId: true,
+    relatedPageIds: true,
+    delegatedTopics: true,
+    evidenceQuestions: true,
+  })
   .readonly();
 export const hierarchyRootReviewSchema = z
   .object({
-    overview: hierarchyRootPageSchema,
     groups: z
       .array(
         z
           .object({
             page: hierarchyRootPageSchema,
-            topicIds: z.array(z.string()).min(1).readonly(),
+            topicIds: z.array(z.string()).readonly(),
+            expand: z.boolean(),
           })
           .readonly(),
       )
@@ -647,7 +652,7 @@ export const jobSchema = z
         branches: z.array(hierarchyBranchSchema).readonly(),
         nextBranch: z.number().int().nonnegative(),
         complete: z.boolean(),
-        rootReviewed: z.boolean().optional(),
+        rootReviewVersion: z.number().int().optional(),
         activeRead: z
           .object({ pageId: z.string(), paths: z.array(z.string()).readonly() })
           .readonly()

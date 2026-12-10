@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   applyHierarchyExpansion,
+  applyHierarchyRootReview,
   applyOutlineRevision,
   applyTopicRepair,
   completeBranchPageScope,
@@ -12,10 +13,11 @@ import {
   hierarchyExpansionResponseSchema,
   hierarchyRootClassificationSchema,
   hierarchyRootPrompt,
+  hierarchyRootReviewPrompt,
+  hierarchyRootReviewSchema,
   hierarchyRootResponseSchema,
   hierarchyRootSchema,
   hierarchyTopicRepairSchema,
-  isMobileBuildManifest,
   matchesHierarchyPrefix,
   missingPlanningSources,
   normalizeHierarchyEvidence,
@@ -26,7 +28,6 @@ import {
   requiredPlanningSources,
   technicalTopicRepairPrompt,
   technicalTopicRepairSchema,
-  validateBusinessHierarchy,
   validateHierarchyBranches,
   validateOutline,
   validateTopicCoverage,
@@ -333,6 +334,57 @@ async function expandBranch(params: BranchParams) {
 type ValidateRootDraftParams = DeepPlanningParams & {
   readonly draft: z.infer<typeof hierarchyRootSchema>;
 };
+type ReorganizeRootParams = DeepPlanningParams & {
+  readonly outline: WikiOutline;
+  readonly topics: readonly PlanningTopic[];
+  readonly preservedRootIds: ReadonlySet<string>;
+};
+type RootPageIdParams = {
+  readonly pageId: string;
+  readonly parents: ReadonlyMap<string, string | null>;
+};
+
+/** 按已校验的父节点关系找到已完成分支所属的一级页。 */
+function rootPageId(params: RootPageIdParams): string {
+  let id = params.pageId;
+  let parent = params.parents.get(id);
+  while (parent) {
+    id = parent;
+    parent = params.parents.get(id);
+  }
+  return id;
+}
+
+/** 在开始生成子页前独立规划总览、架构与已有技术职责的一级归属。 */
+async function reorganizeRootTopics(params: ReorganizeRootParams) {
+  let validationIssue: string | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    params.update({
+      job: { message: '正在根据已识别职责复查一级目录。' },
+    });
+    const result = await requestPlanningResult({
+      ...params,
+      schema: hierarchyRootReviewSchema,
+      timeoutMs: params.settings.plannerAttemptTimeoutMs,
+      prompt: hierarchyRootReviewPrompt({
+        ...params,
+        language: params.settings.language,
+        validationIssue,
+      }),
+    });
+    try {
+      return applyHierarchyRootReview({
+        ...params,
+        result,
+        language: params.settings.language,
+      });
+    } catch (error) {
+      if (params.signal.aborted || !(error instanceof Error)) throw error;
+      validationIssue = error.message;
+    }
+  }
+  throw new Error(`一级目录复查尚未完成，已保留已识别主题：${validationIssue}`);
+}
 type RepairMissingTopicsParams = ValidateRootDraftParams & {
   readonly validationIssue: string | null;
 };
@@ -551,12 +603,7 @@ function validateRootDraft(
   });
   if (outline.pages.some((page) => page.parentId !== null))
     throw new Error('第一轮只允许一级目录，所有 parentId 必须为 null。');
-  validateOutline({ outline, snapshot: params.snapshot, topicOnly: true });
-  validateBusinessHierarchy({
-    outline,
-    topics: params.draft.topics,
-    language: params.settings.language,
-  });
+  validateOutline({ outline, snapshot: params.snapshot });
   validateHierarchyBranches({
     branches: params.draft.branches,
     pages: outline.pages,
@@ -693,22 +740,6 @@ export async function planDeepWiki(
     draft = await refineBroadPlanningTopics({ ...params, snapshot, draft });
     topics = normalizePlanningTopics({ snapshot, result: draft });
     outline = draft.outline;
-    const requiredRootIds = new Set(
-      topics
-        .filter(
-          (topic) =>
-            topic.kind === 'business' ||
-            (topic.kind === 'technical' &&
-              topic.sourcePaths.some((path) => isMobileBuildManifest({ path }))),
-        )
-        .map((topic) => topic.rootPageId),
-    );
-    const branches = completeTopicBranches({
-      outline,
-      topics,
-      branches: draft.branches,
-      requiredRootIds,
-    });
     progress = {
       version: 4,
       topics,
@@ -716,7 +747,7 @@ export async function planDeepWiki(
         topicId: topic.id,
         pageIds: [topic.rootPageId],
       })),
-      branches,
+      branches: draft.branches,
       nextBranch: 0,
       complete: false,
     };
@@ -726,11 +757,60 @@ export async function planDeepWiki(
         hierarchyRootDraft: undefined,
         hierarchyPlanning: progress,
         snapshotPrepared: false,
-        message: `首轮已识别 ${topics.length} 项业务与技术主题，保存 ${outline.pages.length} 个一级目录，${branches.length} 个待判断细分。`,
+        message: `已识别 ${topics.length} 项主题，正在准备一级目录复查。`,
       },
     });
   }
   if (progress.complete) return { outline, snapshot };
+  if (!progress.rootReviewVersion && progress.topics) {
+    const parents = new Map(outline.pages.map((page) => [page.id, page.parentId]));
+    const completed = progress.branches.slice(0, progress.nextBranch);
+    const preservedRootIds = new Set(
+      [
+        ...completed.map((branch) => branch.pageId),
+        ...outline.pages.filter((page) => page.parentId !== null).map((page) => page.id),
+      ].map((pageId) => rootPageId({ pageId, parents })),
+    );
+    const reviewed = await reorganizeRootTopics({
+      ...params,
+      snapshot,
+      outline,
+      topics: progress.topics,
+      preservedRootIds,
+    });
+    const pending = progress.branches
+      .slice(progress.nextBranch)
+      .filter((branch) =>
+        preservedRootIds.has(rootPageId({ pageId: branch.pageId, parents })),
+      );
+    const priorCoverage = new Map(
+      progress.coverage?.map((item) => [item.topicId, item.pageIds]),
+    );
+    const branches = [...completed, ...pending, ...reviewed.branches];
+    outline = reviewed.outline;
+    progress = {
+      ...progress,
+      rootReviewVersion: 1,
+      topics: reviewed.topics,
+      coverage: reviewed.topics.map((topic) => ({
+        topicId: topic.id,
+        pageIds: (preservedRootIds.has(topic.rootPageId)
+          ? priorCoverage.get(topic.id)
+          : undefined) ?? [topic.rootPageId],
+      })),
+      branches,
+      activeRead: undefined,
+    };
+    params.signal.throwIfAborted();
+    const roots = outline.pages.filter((page) => page.parentId === null);
+    params.update({
+      job: {
+        outline,
+        hierarchyPlanning: progress,
+        message: `已复查 ${roots.length} 个一级目录，${branches.length - progress.nextBranch} 个栏目待判断子目录。`,
+      },
+    });
+  }
   while (progress.nextBranch < progress.branches.length) {
     const branch: HierarchyBranch | undefined = progress.branches[progress.nextBranch];
     if (!branch) throw new Error('待展开分支不存在。');
@@ -831,13 +911,6 @@ export async function planDeepWiki(
         coverage,
         outline: finalized,
       });
-      if (progress.version === 4)
-        validateBusinessHierarchy({
-          outline: finalized,
-          topics: progress.topics ?? [],
-          coverage,
-          language: params.settings.language,
-        });
       params.signal.throwIfAborted();
       params.update({
         job: {
