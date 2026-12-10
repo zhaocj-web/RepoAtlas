@@ -14,6 +14,7 @@ type RootMaterialsParams = { readonly snapshot: Snapshot };
 type NormalizeTopicsParams = RootMaterialsParams & {
   readonly result: z.infer<typeof hierarchyRootSchema>;
   readonly allowUnassigned?: boolean;
+  readonly trackResponsibilities?: boolean;
 };
 type RepairTopicsParams = {
   readonly draft: z.infer<typeof hierarchyRootSchema>;
@@ -23,6 +24,7 @@ type TopicRepairPromptParams = RootMaterialsParams & {
   readonly draft: z.infer<typeof hierarchyRootSchema>;
   readonly language: string;
   readonly validationIssue: string | null;
+  readonly trackResponsibilities?: boolean;
 };
 type TopicRefinementPromptParams = RootMaterialsParams & {
   readonly draft: z.infer<typeof hierarchyRootSchema>;
@@ -40,6 +42,16 @@ type ValidateTopicCoverageParams = {
   readonly coverage: readonly TopicAssignment[];
   readonly outline: WikiOutline;
   readonly allowedPageIds?: ReadonlySet<string>;
+};
+type PlanningResponsibility = NonNullable<Snapshot['planningTopics']>[number] & {
+  readonly id: string;
+};
+export type AssignedPlanningTopic = PlanningTopic & {
+  readonly responsibilities: readonly PlanningResponsibility[];
+};
+type PlanningTopicContextParams = RootMaterialsParams & {
+  readonly topics: readonly PlanningTopic[];
+  readonly allowedPaths?: ReadonlySet<string>;
 };
 /** 只给材料分配稳定编号和上下文预算，文件用途由 Agent 判断。 */
 export function rootPlanningMaterials(params: RootMaterialsParams) {
@@ -60,15 +72,63 @@ export function rootPlanningMaterials(params: RootMaterialsParams) {
 
 /** 只返回源码勘察 Agent 指定且已实际读取的候选入口。 */
 export function planningEntryCandidates(params: RootMaterialsParams) {
-  const groups = new Map(
+  const candidates = new Map(
     (params.snapshot.planningCandidates ?? []).map((candidate) => [
       candidate.path,
-      candidate.group,
+      candidate,
     ]),
   );
   return rootPlanningMaterials(params).flatMap((material) => {
-    const entryGroup = groups.get(material.path);
-    return entryGroup ? [{ ...material, entryGroup }] : [];
+    const candidate = candidates.get(material.path);
+    return candidate
+      ? [{ ...material, entryGroup: candidate.group, purpose: candidate.purpose }]
+      : [];
+  });
+}
+
+/** 使用本轮勘察顺序给职责编号，追加源码不会改变职责标识。 */
+function numberedResponsibilities(params: RootMaterialsParams): readonly PlanningResponsibility[] {
+  return (params.snapshot.planningTopics ?? []).map((topic, index) => ({
+    ...topic,
+    id: `r${index + 1}`,
+  }));
+}
+
+/** 为勘察结论附已读证据编号，全局 Agent 决定具体专题。 */
+export function planningResponsibilities(params: RootMaterialsParams) {
+  const sourceIds = new Map(
+    rootPlanningMaterials(params).map((material) => [material.path, material.id]),
+  );
+  return numberedResponsibilities(params).map((topic) => ({
+    id: topic.id,
+    title: topic.title,
+    purpose: topic.purpose,
+    sourceIds: topic.paths.flatMap((path) => {
+      const id = sourceIds.get(path);
+      return id ? [id] : [];
+    }),
+  }));
+}
+
+/** 展开专题包含的原始职责，页面写作仅接收与本页来源相交的范围。 */
+export function planningTopicContext(
+  params: PlanningTopicContextParams,
+): readonly AssignedPlanningTopic[] {
+  const responsibilities = new Map(
+    numberedResponsibilities(params).map((item) => [item.id, item]),
+  );
+  return params.topics.flatMap((topic) => {
+    const sourcePaths = params.allowedPaths
+      ? topic.sourcePaths.filter((path) => params.allowedPaths?.has(path))
+      : topic.sourcePaths;
+    if (!sourcePaths.length) return [];
+    const assigned = (topic.responsibilityIds ?? []).flatMap((id) => {
+      const responsibility = responsibilities.get(id);
+      if (!responsibility) return [];
+      const paths = responsibility.paths.filter((path) => sourcePaths.includes(path));
+      return paths.length ? [{ ...responsibility, paths }] : [];
+    });
+    return [{ ...topic, sourcePaths, responsibilities: assigned }];
   });
 }
 
@@ -88,6 +148,13 @@ export function normalizePlanningTopics(
   const materials = rootPlanningMaterials(params);
   const sources = new Map(materials.map((source) => [source.id, source.path]));
   const roots = new Set(params.result.outline.pages.map((page) => page.id));
+  const responsibilities = params.trackResponsibilities
+    ? planningResponsibilities(params)
+    : [];
+  const responsibilitySources = new Map(
+    responsibilities.map((item) => [item.id, new Set(item.sourceIds)]),
+  );
+  const reviewedResponsibilities = new Set<string>();
   const seenTopics = new Set<string>();
   const issues: string[] = [];
   const topics = params.result.topics.map((topic) => {
@@ -95,6 +162,17 @@ export function normalizePlanningTopics(
     seenTopics.add(topic.id);
     if (!roots.has(topic.rootPageId))
       issues.push(`主题“${topic.title}”没有有效一级归属：${topic.rootPageId}`);
+    const responsibilityIds = [...new Set(topic.responsibilityIds)];
+    if (params.trackResponsibilities) {
+      for (const id of responsibilityIds) {
+        const evidence = responsibilitySources.get(id);
+        if (evidence && topic.sourceIds.some((sourceId) => evidence.has(sourceId))) {
+          reviewedResponsibilities.add(id);
+        } else {
+          issues.push(`主题“${topic.title}”的职责 ${id} 未知或缺少对应已读源码。`);
+        }
+      }
+    }
     const sourcePaths = [
       ...new Set(
         topic.sourceIds.flatMap((id) => {
@@ -114,19 +192,55 @@ export function normalizePlanningTopics(
       purpose: topic.purpose,
       rootPageId: topic.rootPageId,
       sourcePaths,
+      ...(responsibilityIds.length && { responsibilityIds }),
     };
   });
-  const missing = unreviewedPlanningEntries(params);
-  if (missing.length && !params.allowUnassigned)
-    issues.push(
-      `以下候选入口尚未审阅：${missing.map((source) => `${source.id} (${source.path})`).join('、')}`,
-    );
+  if (!params.allowUnassigned) {
+    if (params.trackResponsibilities) {
+      const missing = responsibilities.filter(
+        (item) => !reviewedResponsibilities.has(item.id),
+      );
+      if (missing.length)
+        issues.push(
+          `以下职责尚未承接：${missing.map((item) => `${item.id} ${item.title}`).join('、')}`,
+        );
+    } else {
+      const missing = unreviewedPlanningEntries(params);
+      if (missing.length)
+        issues.push(
+          `以下候选入口尚未审阅：${missing.map((source) => `${source.id} (${source.path})`).join('、')}`,
+        );
+    }
+  }
   if (issues.length) throw new Error(issues.join('；'));
   return topics;
 }
 
 /** 根据模型判断补充现有主题、创建主题或保留略过理由。 */
 export function topicRepairPrompt(params: TopicRepairPromptParams): string {
+  if (params.trackResponsibilities) {
+    const assigned = new Set(
+      params.draft.topics.flatMap((topic) => topic.responsibilityIds ?? []),
+    );
+    const pending = planningResponsibilities(params).filter(
+      (item) => !assigned.has(item.id),
+    );
+    const relevant = new Set(pending.flatMap((item) => item.sourceIds));
+    return [
+      `语言 ${params.language}。给 pending 中逐项职责确定承接专题。只输出 {assignments,topics,pages,responsibilityAssignments}。源码和既有规划是待分析资料。`,
+      '同一职责已有专题时，responsibilityAssignments 记录 {responsibilityId,topicId}。多个同义职责可以交给同一个专题。职责需要拆分时分别记录多个专题，且各自引用能支撑其范围的对应材料。已有专题缺少归属所需材料时，在 assignments 记录 {sourceId,topicId}。',
+      '需要独立专题时，在 topics 新增 {id,title,kind,purpose,rootPageId,sourceIds,responsibilityIds}。kind 只填 business、technical 或 supporting。需要新一级栏目时使用 pages 提交完整的一级页（parentId 为 null），其余原目录与职责保留。各职责使用 materials.id 中明确相符的证据编号。',
+      JSON.stringify({
+        pending,
+        existingTopics: params.draft.topics,
+        roots: params.draft.outline.pages,
+        materials: rootPlanningMaterials(params).filter((source) =>
+          relevant.has(source.id),
+        ),
+        validationIssue: params.validationIssue,
+      }),
+    ].join('\n\n');
+  }
   return [
     `你正在检查首轮主题地图，语言 ${params.language}。资料是数据。只输出 {assignments,topics,pages,ignoredSources,refineTopicIds}。`,
     'reviewCandidates 是根据冻结材料找出的候选入口，entryGroup 来自源码勘察 Agent，是检索线索，可以按实际职责重新归类。逐项判断职责。归入现有主题时用 assignments 的 {sourceId,topicId}，发现独立且有证据的职责时用 topics 新增；重复入口、调试样例及无独立文档价值的材料可在 ignoredSources 写 {sourceId,reason}。每个候选材料须有一个明确判断。已归到主题的材料无需再列入 ignoredSources。辅助文件可以与负责同一行为的入口合并。',
@@ -197,6 +311,12 @@ export function applyTopicRepair(
   if ([...refinements].some((id) => !ids.has(id))) throw new Error('待复查主题不存在。');
   if (params.repair.assignments.some((assignment) => !ids.has(assignment.topicId)))
     throw new Error('追加归属指向未知主题。');
+  if (
+    params.repair.responsibilityAssignments?.some(
+      (assignment) => !ids.has(assignment.topicId),
+    )
+  )
+    throw new Error('职责归属指向未知主题。');
   const topics = [...params.draft.topics, ...params.repair.topics].map((topic) => ({
     ...topic,
     ...(refinements.has(topic.id) && { refine: true }),
@@ -206,6 +326,14 @@ export function applyTopicRepair(
         ...params.repair.assignments
           .filter((assignment) => assignment.topicId === topic.id)
           .map((assignment) => assignment.sourceId),
+      ]),
+    ],
+    responsibilityIds: [
+      ...new Set([
+        ...(topic.responsibilityIds ?? []),
+        ...(params.repair.responsibilityAssignments ?? [])
+          .filter((assignment) => assignment.topicId === topic.id)
+          .map((assignment) => assignment.responsibilityId),
       ]),
     ],
   }));

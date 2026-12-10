@@ -7,6 +7,9 @@ import {
   topicOutlineSchema,
   outlineRevisionSchema,
   applyOutlineRevision,
+  hierarchyAuditSchema,
+  planningTopicContext,
+  validateTopicCoverage,
   retainPlannedPages,
   retainPagePreparations,
   pageContext,
@@ -63,6 +66,7 @@ import type {
   Source,
   SourceRange,
   PlanIssue,
+  AssignedPlanningTopic,
   WritingBrief,
 } from '@repo-atlas/wiki';
 import type { WikiStore } from './store.ts';
@@ -131,6 +135,7 @@ type PageParams = PageTaskParams & {
   readonly checkpoint: WikiPage | undefined;
   readonly draftOnly: boolean;
 };
+type AssignedTopicParams = { readonly assignedTopics: readonly AssignedPlanningTopic[] };
 type CollectPageEvidenceParams = Pick<
   PageParams,
   | 'root'
@@ -142,14 +147,16 @@ type CollectPageEvidenceParams = Pick<
   | 'signal'
   | 'repairSources'
   | 'availableRanges'
-> & {
-  readonly sources: readonly Source[];
-  readonly revisionIssues: readonly string[];
-};
-type PrepareWritingParams = PageParams & {
-  readonly sources: readonly Source[];
-  readonly sections: readonly SectionBrief[];
-};
+> &
+  AssignedTopicParams & {
+    readonly sources: readonly Source[];
+    readonly revisionIssues: readonly string[];
+  };
+type PrepareWritingParams = PageParams &
+  AssignedTopicParams & {
+    readonly sources: readonly Source[];
+    readonly sections: readonly SectionBrief[];
+  };
 type CardParams = Pick<
   PageParams,
   'root' | 'jobId' | 'plan' | 'settings' | 'snapshot' | 'writer' | 'verifier' | 'signal'
@@ -179,6 +186,7 @@ type PlanningModelRequestParams<T> = RootParams &
   GenerateParams<T> & {
     readonly agent?: 'discovery';
     readonly useSourceTools?: false;
+    readonly sourceScope?: Pick<Snapshot, 'tree' | 'sources'>;
   };
 type SourceAccessParams = RootParams & {
   readonly snapshot: Pick<Snapshot, 'tree' | 'sources'>;
@@ -529,14 +537,16 @@ export class WikiEngine {
     params.signal.throwIfAborted();
     const job = this.options.store.read(params).job;
     const agent = params.agent ?? 'planning';
+    const snapshot = params.sourceScope ?? job?.snapshot;
     return await this.request({
       ...params,
       agent,
       ...(params.useSourceTools !== false &&
-        job?.snapshot && {
+        job &&
+        snapshot && {
           sourceAccess: this.sourceAccess({
             ...params,
-            snapshot: job.snapshot,
+            snapshot,
             jobId: job.id,
             stage: wikiAgentLabels[agent],
           }),
@@ -795,31 +805,62 @@ export class WikiEngine {
     });
     // 写作阶段仅使用冻结且实际可用的文件，禁止重新读取已经变化的工作树。
     const available = new Set(params.snapshot.sources.map((source) => source.path));
+    const hierarchy = job.hierarchyPlanning;
+    const finalized =
+      hierarchy?.complete && hierarchy.topics && hierarchy.coverage
+        ? { topics: hierarchy.topics, coverage: hierarchy.coverage }
+        : undefined;
+    let updatedCoverage = finalized?.coverage;
+    let reassignedPages: ReadonlySet<string> = new Set();
     let outline: WikiOutline | undefined;
     let validationIssue: string | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const revision = await this.requestPlanning({
+      const request = {
         root: params.root,
-        schema: outlineRevisionSchema,
         prompt: repairOutlinePrompt({
           ...params,
           issues,
           sources,
           availablePaths: [...available],
           validationIssue,
+          ...(finalized && { hierarchy: finalized }),
         }),
         model: params.model,
         timeoutMs: params.settings.plannerAttemptTimeoutMs,
         signal: params.signal,
-      });
+      };
+      const reply = finalized
+        ? await this.requestPlanning({ ...request, schema: hierarchyAuditSchema })
+        : {
+            revision: await this.requestPlanning({
+              ...request,
+              schema: outlineRevisionSchema,
+            }),
+            coverage: [],
+          };
       try {
+        const revision = reply.revision;
         if (
           revision.pages.some((page) =>
             page.relatedPaths.some((path) => !available.has(path)),
           )
         )
           throw new Error('目录校准引用未冻结的文件。');
-        outline = applyOutlineRevision({ ...params, revision });
+        const revised = applyOutlineRevision({ ...params, revision });
+        if (finalized) {
+          const changed = new Set(reply.coverage.map((item) => item.topicId));
+          const previous = finalized.coverage.filter((item) => changed.has(item.topicId));
+          const coverage = [
+            ...finalized.coverage.filter((item) => !changed.has(item.topicId)),
+            ...reply.coverage,
+          ];
+          validateTopicCoverage({ topics: finalized.topics, coverage, outline: revised });
+          updatedCoverage = coverage;
+          reassignedPages = new Set(
+            [...previous, ...reply.coverage].flatMap((item) => item.pageIds),
+          );
+        }
+        outline = revised;
         break;
       } catch (error) {
         if (params.signal.aborted || !(error instanceof Error)) throw error;
@@ -832,7 +873,7 @@ export class WikiEngine {
       before: params.outline,
       after: outline,
       pages: job.pages,
-    });
+    }).filter((page) => !reassignedPages.has(page.plan.id));
     for (const issue of issues) {
       const before = params.outline.pages.find((page) => page.id === issue.pageId);
       const after = outline.pages.find((page) => page.id === issue.pageId);
@@ -865,12 +906,16 @@ export class WikiEngine {
           job: {
             ...state.job,
             outline,
+            ...(hierarchy &&
+              updatedCoverage && {
+                hierarchyPlanning: { ...hierarchy, coverage: updatedCoverage },
+              }),
             pages: retained,
             pagePreparations: retainPagePreparations({
               before: params.outline,
               after: outline,
               preparations: state.job.pagePreparations ?? [],
-            }),
+            }).filter((item) => !reassignedPages.has(item.pageId)),
             planningIssues: [],
             planningRepairCounts: Object.fromEntries(repairCounts),
             currentPages: [],
@@ -906,6 +951,7 @@ export class WikiEngine {
         prompt: evidencePrompt({
           page: params.plan,
           context: pageContext({ outline: params.outline, page: params.plan }),
+          assignedTopics: params.assignedTopics,
           sources: params.sources,
           availableRanges: params.availableRanges.filter(
             (range) => !scopedPaths.has(range.path),
@@ -933,9 +979,16 @@ export class WikiEngine {
         sources: observedSources,
       });
       if (error.issues.length) throw error;
-      throw new Error('规划反馈缺少可核对的源码行段。');
     }
-    const ranges = selection?.ranges ?? [];
+    const ranges = [
+      ...(selection?.ranges ?? []),
+      ...(selection?.planIssues.flatMap((issue) => issue.references) ?? []).filter(
+        (range) =>
+          range.startLine <= range.endLine &&
+          range.endLine - range.startLine < 120 &&
+          includesEvidenceRange({ sources: params.repairSources, range }),
+      ),
+    ];
     const requestedPaths = new Set(ranges.map((range) => range.path));
     const sources = selectEvidence({
       sources: [
@@ -1038,6 +1091,7 @@ export class WikiEngine {
             page: params.plan,
             settings: params.settings,
             context: pageContext({ outline: params.outline, page: params.plan }),
+            assignedTopics: params.assignedTopics,
             sources,
             availableRanges: params.availableRanges,
             sections: params.sections,
@@ -1057,12 +1111,15 @@ export class WikiEngine {
       if (result.planIssues.length) {
         const error = new PagePlanError({ issues: result.planIssues, sources });
         if (error.issues.length) throw error;
-        throw new Error('写作任务的规划反馈缺少已读取的源码证据。');
       }
-      const requestedRanges = result.missingRanges.filter(
+      const issueRanges = result.planIssues.flatMap((issue) => issue.references);
+      const requestedRanges = [...result.missingRanges, ...issueRanges].filter(
         (range) =>
           range.endLine < range.startLine || !includesEvidenceRange({ sources, range }),
       );
+      const issueFeedback = issueRanges.length
+        ? '请用本轮实际读到的实现重新确认规划反馈。证据仍不足时可申请补读；没有确认到目录问题时，继续制定写作任务。'
+        : '';
       if (requestedRanges.length) {
         const invalidRanges = requestedRanges.filter(
           (range) =>
@@ -1075,7 +1132,7 @@ export class WikiEngine {
           ? `这些行段超出可补读范围或单段 120 行预算：${JSON.stringify(invalidRanges)}。请从 availableRanges 选择有界行段。`
           : '';
         if (!ranges.length) {
-          validationIssue = `${invalidFeedback}已读行段直接用于编写任务，missingRanges 只填写新增且必需的证据。`;
+          validationIssue = `${invalidFeedback}${issueFeedback}已读行段直接用于编写任务，missingRanges 只填写新增且必需的证据。`;
           continue;
         }
         const previousSize = sources.reduce(
@@ -1118,9 +1175,14 @@ export class WikiEngine {
         });
         validationIssue =
           invalidFeedback +
+          issueFeedback +
           (missingRanges.length
             ? `材料预算为 81920 字符，本轮未装入以下行段：${JSON.stringify(missingRanges)}。sources 才是本轮实际可读材料。请将必要补读缩小到关键符号或分支，不要重复请求整个宽泛区间；不能把未装入的内容当作已读证据。职责过宽时通过 planIssues 反馈，不能通过省略关键问题完成计划。`
             : '已优先装入请求行段和已证实任务的引用，并按预算压缩早先的宽泛上下文。以本轮 sources 为准核对证据，返回覆盖所有正式章节的完整写作任务。');
+        continue;
+      }
+      if (issueFeedback) {
+        validationIssue = issueFeedback;
         continue;
       }
       let brief: WritingBrief;
@@ -1245,6 +1307,18 @@ export class WikiEngine {
 
   /** 单页写作、修订和独立核验，完成正文判断后再处理卡片。 */
   private async page(params: PageParams): Promise<WikiPage> {
+    const job = this.options.store.read(params).job;
+    const hierarchy = job?.id === params.jobId ? job.hierarchyPlanning : undefined;
+    const assignedIds = new Set(
+      hierarchy?.coverage
+        ?.filter((assignment) => assignment.pageIds.includes(params.plan.id))
+        .map((assignment) => assignment.topicId),
+    );
+    const assignedTopics = planningTopicContext({
+      snapshot: params.snapshot,
+      topics: hierarchy?.topics?.filter((topic) => assignedIds.has(topic.id)) ?? [],
+      allowedPaths: new Set(params.plan.relatedPaths),
+    });
     let result: WikiPage | null = params.checkpoint
       ? {
           ...params.checkpoint,
@@ -1281,11 +1355,10 @@ export class WikiEngine {
       technical &&
       !params.checkpoint?.verified &&
       !savedDraft &&
-      !this.options.store
-        .read(params)
-        .job?.pagePreparations?.some((item) => item.pageId === params.plan.id)
+      !job?.pagePreparations?.some((item) => item.pageId === params.plan.id)
         ? await this.collectPageEvidence({
             ...params,
+            assignedTopics,
             sources: checkpointSources,
             revisionIssues: issues,
           })
@@ -1310,6 +1383,7 @@ export class WikiEngine {
     const prepared = technical
       ? await this.preparePageWriting({
           ...params,
+          assignedTopics,
           sources,
           sections: brief?.sections ?? [],
         })
@@ -1335,6 +1409,7 @@ export class WikiEngine {
           settings: params.settings,
           page: params.plan,
           context: pageContext({ outline: params.outline, page: params.plan }),
+          assignedTopics,
           snapshot: evidence,
           revisionIssues: issues,
           previousDraft,
@@ -1448,6 +1523,7 @@ export class WikiEngine {
           settings: params.settings,
           page: params.plan,
           context: pageContext({ outline: params.outline, page: params.plan }),
+          assignedTopics,
           content: draft.content,
           sources,
           ...(writingBrief ? { writingBrief } : {}),

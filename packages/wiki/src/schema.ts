@@ -163,6 +163,10 @@ const planningTopicSchema = z
     purpose: z.string().min(1).max(600),
     rootPageId: z.string(),
     sourcePaths: z.array(z.string()).min(1).readonly(),
+    responsibilityIds: z
+      .array(z.string().regex(/^r[1-9]\d*$/))
+      .readonly()
+      .optional(),
   })
   .readonly();
 export type PlanningTopic = z.infer<typeof planningTopicSchema>;
@@ -293,6 +297,17 @@ export const hierarchyTopicRepairSchema = z
     pages: z.array(evidencePagePlanSchema).readonly(),
     ignoredSources: z.array(ignoredPlanningSourceSchema).readonly().optional(),
     refineTopicIds: z.array(z.string()).readonly().optional(),
+    responsibilityAssignments: z
+      .array(
+        z
+          .object({
+            responsibilityId: z.string().regex(/^r[1-9]\d*$/),
+            topicId: z.string(),
+          })
+          .readonly(),
+      )
+      .readonly()
+      .optional(),
   })
   .readonly();
 export const hierarchyExpansionSchema = z
@@ -384,16 +399,31 @@ export const hierarchyAuditSchema = z
   })
   .readonly();
 const planningCandidateSchema = z
-  .object({ path: z.string().min(1), group: z.string().min(1).max(200) })
+  .object({
+    path: z.string().min(1),
+    group: z.string().min(1).max(200),
+    purpose: z.string().min(1).max(300).optional(),
+  })
   .readonly();
 export const planningDiscoverySchema = z
   .object({ candidates: z.array(planningCandidateSchema).readonly() })
+  .readonly();
+const discoveredTopicSchema = z
+  .object({
+    title: z.string().min(1).max(160),
+    purpose: z.string().min(1).max(600),
+    paths: z.array(z.string().min(1)).min(1).readonly(),
+  })
+  .readonly();
+export const planningDiscoveryTopicsSchema = z
+  .object({ topics: z.array(discoveredTopicSchema).readonly() })
   .readonly();
 export const snapshotSchema = z
   .object({
     tree: z.array(z.string()).readonly(),
     sources: z.array(sourceSchema).readonly(),
     planningCandidates: z.array(planningCandidateSchema).readonly().optional(),
+    planningTopics: z.array(discoveredTopicSchema).readonly().optional(),
     fingerprint: z.string(),
     head: z.string().nullable(),
     branch: z.string().nullable(),
@@ -667,7 +697,15 @@ export const jobSchema = z
     hierarchyRootResponse: hierarchyRootResponseSchema.optional(),
     hierarchyRootVersion: z.number().int().optional(),
     planningDiscovery: z
-      .array(planningDiscoverySchema.unwrap().extend({ group: z.number().int().nonnegative() }).readonly())
+      .array(
+        planningDiscoverySchema
+          .unwrap()
+          .extend({
+            group: z.number().int().nonnegative(),
+            topics: z.array(discoveredTopicSchema).readonly().optional(),
+          })
+          .readonly(),
+      )
       .readonly()
       .optional(),
     pages: z.array(pageSchema).readonly(),
