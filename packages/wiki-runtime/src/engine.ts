@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
@@ -477,9 +477,15 @@ export class WikiEngine {
     return { result, sources: [...params.sources, ...additional] };
   }
 
-  /** 记录目录识别收到的完整输入，任务日志仅展示本地文件位置。 */
+  /** 加载安装包内的规划技能，并记录模型实际收到的指令与材料。 */
   private async requestPlanning<T>(params: PlanningModelRequestParams<T>): Promise<T> {
     params.signal.throwIfAborted();
+    const skill = await readFile(
+      new URL('./skills/wiki-planning/SKILL.md', import.meta.url),
+      { encoding: 'utf8', signal: params.signal },
+    );
+    if (!skill.trim()) throw new Error('Wiki 目录规划 Skill 内容为空。');
+    const prompt = `${skill.trim()}\n\n${params.prompt}`;
     const job = this.options.store.read(params).job;
     if (job) {
       try {
@@ -491,10 +497,10 @@ export class WikiEngine {
           ),
           job,
           model: params.model,
-          prompt: params.prompt,
+          prompt,
           schema: z.toJSONSchema(params.schema),
         });
-        const message = `模型识别输入日志：${path}`;
+        const message = `目录规划 Skill wiki-planning 已加载，模型识别输入日志：${path}`;
         if (!job.logs.some((entry) => entry.message === message))
           this.options.store.change({
             root: params.root,
@@ -511,6 +517,7 @@ export class WikiEngine {
     params.signal.throwIfAborted();
     return await this.request({
       ...params,
+      prompt,
       ...(job?.snapshot && {
         sourceAccess: this.sourceAccess({
           ...params,

@@ -61,6 +61,7 @@ async function installCodex(): Promise<void> {
     '.codex-plugin',
     'dist/index.js',
     'dist/package.json',
+    'dist/skills',
     'dist/workspaces.html',
     'hooks',
   ]) {

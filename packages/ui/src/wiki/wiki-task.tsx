@@ -64,17 +64,19 @@ function WikiTaskProgress(props: WikiTaskProgressProps) {
   const pending = props.active && !total;
   const text = total
     ? `共 ${total} 页，已保存 ${saved} 页，已核验 ${verified} 页`
-    : '目录待规划';
+    : pending
+      ? '等待目录，页数尚未确定'
+      : '目录待规划';
   return (
     <div className="task-progress">
       <div className="task-progress-labels" aria-hidden="true">
         <span>
-          <i className="task-progress-dot saved" />
-          {total ? `已保存 ${saved} / ${total} 页` : '目录待规划'}
+          <span className="task-progress-dot saved" />
+          {total ? `已保存 ${saved} / ${total} 页` : text}
         </span>
         {total > 0 && (
           <span>
-            <i className="task-progress-dot verified" />
+            <span className="task-progress-dot verified" />
             已核验 {verified} 页
           </span>
         )}
@@ -84,7 +86,8 @@ function WikiTaskProgress(props: WikiTaskProgressProps) {
         role="progressbar"
         aria-label="Wiki 生成进度"
         aria-valuetext={text}
-        {...(total ? { 'aria-valuemax': total, 'aria-valuenow': Math.min(saved, total) } : {})}
+        aria-valuemax={pending ? undefined : total || 1}
+        aria-valuenow={pending ? undefined : Math.min(saved, total)}
       >
         {total > 0 && (
           <>
@@ -109,7 +112,7 @@ export function WikiTask(props: WikiTaskProps) {
   const job = props.job;
   const active = Boolean(
     job &&
-      ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status),
+    ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status),
   );
   return (
     <section className="wiki-task" aria-label="生成任务">

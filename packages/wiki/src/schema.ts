@@ -196,7 +196,7 @@ export const planningTopicRefinementSchema = z
       .array(
         planningTopicDraftSchema
           .unwrap()
-          .omit({ kind: true, rootPageId: true, refine: true })
+          .omit({ rootPageId: true, refine: true })
           .readonly(),
       )
       .readonly(),
@@ -337,6 +337,27 @@ export const hierarchyExpansionResponseSchema = hierarchyExpansionSchema
       )
       .readonly(),
   })
+  .readonly();
+/** 分支结构先保留原始类型，分类修正后才按正式目录契约校验。 */
+const hierarchyPageDraftSchema = hierarchyPageResponseSchema.extend({
+  type: z.string().min(1),
+});
+export const hierarchyExpansionDraftSchema = hierarchyExpansionResponseSchema
+  .unwrap()
+  .extend({
+    parent: hierarchyPageDraftSchema.readonly(),
+    children: z
+      .array(
+        hierarchyPageDraftSchema
+          .extend({ id: evidencePagePlanSchema.unwrap().shape.id })
+          .readonly(),
+      )
+      .readonly(),
+  })
+  .readonly();
+export const hierarchyBranchClassificationSchema = hierarchyRootClassificationSchema
+  .unwrap()
+  .pick({ pages: true })
   .readonly();
 /** 目录修订统一描述增补、职责修改与合并，允许无需调整。 */
 export const outlineRevisionSchema = z

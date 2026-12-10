@@ -139,9 +139,7 @@ function DirectoryButton(props: DirectoryButtonProps) {
       <span className="directory-item-title" title={props.entry.plan.title}>
         {props.entry.plan.title}
       </span>
-      {props.entry.generating && (
-        <span className="wiki-spinner" aria-hidden="true" />
-      )}
+      {props.entry.generating && <span className="wiki-spinner" aria-hidden="true" />}
     </button>
   );
 }
