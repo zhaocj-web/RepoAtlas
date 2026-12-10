@@ -197,6 +197,51 @@ export const hierarchyRootSchema = z
     topics: z.array(planningTopicDraftSchema).min(1).readonly(),
   })
   .readonly();
+/** 暂存原始一级规划，允许只纠正分类字段后再提交严格校验。 */
+export const hierarchyRootResponseSchema = hierarchyRootSchema
+  .unwrap()
+  .extend({
+    outline: evidenceOutlineSchema
+      .unwrap()
+      .extend({
+        pages: z
+          .array(
+            evidencePagePlanSchema
+              .unwrap()
+              .extend({ type: z.string().min(1) })
+              .readonly(),
+          )
+          .min(1)
+          .readonly(),
+      })
+      .readonly(),
+    topics: z
+      .array(
+        planningTopicDraftSchema
+          .unwrap()
+          .extend({ kind: z.string().min(1) })
+          .readonly(),
+      )
+      .min(1)
+      .readonly(),
+  })
+  .readonly();
+export const hierarchyRootClassificationSchema = z
+  .object({
+    pages: z.array(
+      z.object({
+        index: z.number().int().nonnegative(),
+        type: topicPagePlanSchema.shape.type,
+      }),
+    ),
+    topics: z.array(
+      z.object({
+        index: z.number().int().nonnegative(),
+        kind: planningTopicSchema.unwrap().shape.kind,
+      }),
+    ),
+  })
+  .readonly();
 export const hierarchyTopicRepairSchema = z
   .object({
     assignments: z
@@ -217,6 +262,18 @@ export const hierarchyExpansionSchema = z
     branches: z.array(hierarchyBranchSchema).readonly(),
     missingPaths: z.array(z.string()).max(8).readonly(),
     coverage: z.array(topicAssignmentSchema).readonly(),
+  })
+  .readonly();
+/** 分支草案可从已给出的读者问题和章节补全遗漏的职责。 */
+const hierarchyPageResponseSchema = evidencePagePlanSchema
+  .unwrap()
+  .extend({ scope: evidencePagePlanSchema.unwrap().shape.scope.optional() })
+  .readonly();
+export const hierarchyExpansionResponseSchema = hierarchyExpansionSchema
+  .unwrap()
+  .extend({
+    parent: hierarchyPageResponseSchema,
+    children: z.array(hierarchyPageResponseSchema).readonly(),
   })
   .readonly();
 /** 目录修订统一描述增补、职责修改与合并，允许无需调整。 */
@@ -478,6 +535,8 @@ export const jobSchema = z
     snapshot: snapshotSchema.nullable(),
     outline: outlineSchema.nullable(),
     hierarchyRootDraft: hierarchyRootSchema.optional(),
+    hierarchyRootResponse: hierarchyRootResponseSchema.optional(),
+    hierarchyRootVersion: z.number().int().optional(),
     pages: z.array(pageSchema).readonly(),
     message: z.string(),
     pagePreparations: z.array(pagePreparationSchema).readonly().optional(),
