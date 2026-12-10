@@ -25,7 +25,6 @@ type FilterPageLinksParams = {
 type PageIssuesParams = {
   readonly content: string;
   readonly snapshot: Snapshot;
-  readonly technical?: boolean;
 };
 type JsonExampleIssuesParams = { readonly content: string };
 type FencedExample = {
@@ -178,19 +177,7 @@ function jsonExampleIssues(params: JsonExampleIssuesParams): readonly string[] {
 /** 校验正文结构、示例和源码引用窗口；事实核验由模型单独执行。 */
 export function pageIssues(params: PageIssuesParams): readonly string[] {
   const issues = [...jsonExampleIssues(params)];
-  if (params.content.length < 800) issues.push('正文少于 800 字符。');
-  if (
-    !params.technical &&
-    params.content
-      .split(/\n\s*\n/)
-      .some(
-        (paragraph) =>
-          !paragraph.startsWith('```') &&
-          !paragraph.startsWith('|') &&
-          paragraph.length > 400,
-      )
-  )
-    issues.push('存在超过 400 字符的段落。');
+  if (!params.content.trim()) issues.push('正文为空。');
   const citations = findSourceCitations(params);
   if (!citations.length) issues.push('缺少源码行号引用。');
   for (const citation of citations) {

@@ -5,7 +5,7 @@ import {
   applyOutlineRevision,
   applyTopicRepair,
   completeBranchPageScope,
-  completeTopicBranches,
+  attachBranchSources,
   evidenceOutlineSchema,
   hierarchyAuditPrompt,
   hierarchyAuditSchema,
@@ -19,15 +19,11 @@ import {
   hierarchyRootSchema,
   hierarchyTopicRepairSchema,
   matchesHierarchyPrefix,
-  missingPlanningSources,
   normalizeHierarchyEvidence,
   normalizeOutlineNavigation,
   normalizePlanningTopics,
   planningTopicRefinementPrompt,
   planningTopicRefinementSchema,
-  requiredPlanningSources,
-  technicalTopicRepairPrompt,
-  technicalTopicRepairSchema,
   validateHierarchyBranches,
   validateOutline,
   validateTopicCoverage,
@@ -303,12 +299,10 @@ async function expandBranch(params: BranchParams) {
             ?.pageIds ?? []
         ).map((rootPageId) => ({ ...topic, rootPageId })),
       );
-      const branches = completeTopicBranches({
+      const branches = attachBranchSources({
         outline: { ...outline, pages: result.children },
         topics,
         branches: result.branches,
-        parentTopicCount: params.topics.filter((topic) => topic.kind !== 'supporting')
-          .length,
       });
       const completedScopes = [response.parent, ...response.children].filter(
         (page) => !page.scope?.trim(),
@@ -389,30 +383,14 @@ type RepairMissingTopicsParams = ValidateRootDraftParams & {
   readonly validationIssue: string | null;
 };
 
-/** 业务补归属和技术补主题分别请求，避免已有业务掩盖技术入口。 */
+/** 由模型统一判断候选入口是否值得成篇以及应由哪个主题承接。 */
 async function requestTopicRepair(params: RepairMissingTopicsParams) {
-  const promptParams = { ...params, language: params.settings.language };
-  const requestParams = { ...params, timeoutMs: params.settings.plannerAttemptTimeoutMs };
-  const missing = missingPlanningSources({
-    snapshot: params.snapshot,
-    result: params.draft,
+  return await requestPlanningResult({
+    ...params,
+    timeoutMs: params.settings.plannerAttemptTimeoutMs,
+    prompt: topicRepairPrompt({ ...params, language: params.settings.language }),
+    schema: hierarchyTopicRepairSchema,
   });
-  if (missing.some((source) => source.entryKind === 'module'))
-    return await requestPlanningResult({
-      ...requestParams,
-      prompt: topicRepairPrompt(promptParams),
-      schema: hierarchyTopicRepairSchema,
-    });
-  const response = await requestPlanningResult({
-    ...requestParams,
-    prompt: technicalTopicRepairPrompt(promptParams),
-    schema: technicalTopicRepairSchema,
-  });
-  return {
-    ...response,
-    assignments: [],
-    topics: response.topics.map((topic) => ({ ...topic, kind: 'technical' as const })),
-  };
 }
 
 type TopicRefinementParams = ValidateRootDraftParams & {
@@ -449,10 +427,7 @@ async function refinePlanningTopic(params: TopicRefinementParams) {
     const assigned = new Set(refinements.flatMap((item) => item.sourceIds));
     const remaining = topic.sourceIds.filter((id) => !assigned.has(id));
     const existingIds = new Set(params.draft.topics.map((item) => item.id));
-    if (
-      refinements.length + Number(remaining.length > 0) < 2 ||
-      refinements.some((item) => existingIds.has(item.id))
-    ) {
+    if (refinements.some((item) => existingIds.has(item.id))) {
       validationIssue =
         '请为有源码支撑的独立职责使用全新主题 ID；确只有一个独立职责时返回空数组。';
       continue;
@@ -461,7 +436,7 @@ async function refinePlanningTopic(params: TopicRefinementParams) {
       ...params.draft,
       topics: [
         ...params.draft.topics.filter((item) => item.id !== topic.id),
-        ...(remaining.length ? [{ ...topic, sourceIds: remaining }] : []),
+        ...(remaining.length ? [{ ...topic, sourceIds: remaining, refine: false }] : []),
         ...refinements.map((item) => ({
           ...item,
           kind: topic.kind,
@@ -496,22 +471,11 @@ async function refinePlanningTopic(params: TopicRefinementParams) {
   return params.draft;
 }
 
-/** 仅核对横跨多个相关入口组的主题，每组仍可包含多个协作文件。 */
-async function refineBroadPlanningTopics(params: ValidateRootDraftParams) {
-  const entries = new Map(
-    requiredPlanningSources(params).map((source) => [source.id, source]),
-  );
+/** 只复查模型明确标记需要细化的主题。 */
+async function refineSelectedTopics(params: ValidateRootDraftParams) {
   let draft = params.draft;
   for (const topic of params.draft.topics) {
-    if (topic.kind === 'supporting') continue;
-    const entryKind = topic.kind === 'technical' ? 'technical' : 'module';
-    const groups = new Set(
-      topic.sourceIds.flatMap((id) => {
-        const entry = entries.get(id);
-        return entry?.entryKind === entryKind ? [entry.entryGroup] : [];
-      }),
-    );
-    if (groups.size > 1) draft = await refinePlanningTopic({ ...params, draft, topic });
+    if (topic.refine) draft = await refinePlanningTopic({ ...params, draft, topic });
   }
   return draft;
 }
@@ -710,7 +674,7 @@ export async function planDeepWiki(
       }
       if (attempt >= 3) break;
       params.update({
-        job: { message: `首轮主题已保存，只补齐未归属入口：${validationIssue}` },
+        job: { message: `首轮主题已保存，核对剩余候选入口：${validationIssue}` },
       });
       const repair = await requestTopicRepair({
         ...params,
@@ -737,7 +701,7 @@ export async function planDeepWiki(
       throw new Error(
         `首轮主题尚未补齐，已保存原结果，恢复只补遗漏：${repairIssue ?? validationIssue}`,
       );
-    draft = await refineBroadPlanningTopics({ ...params, snapshot, draft });
+    draft = await refineSelectedTopics({ ...params, snapshot, draft });
     topics = normalizePlanningTopics({ snapshot, result: draft });
     outline = draft.outline;
     progress = {

@@ -17,6 +17,8 @@ dsh --profile web
 
 在工作区卡片或列表中点击「打开 Wiki」，再打开「管理」选择语言、颗粒度、生成模型和高级选项。DSH 使用自己的模型目录，模型为默认时跟随宿主设置。切换到「生成任务」可以开始生成、查看日志或恢复任务。Wiki 内容默认写入 `DSH_HOME/plugin-data/repo-atlas`，可在 DSH 启动环境设置 `REPO_ATLAS_DSH_WIKI_DATA_DIR` 指定绝对路径。
 
+支持工具调用的模型在目录规划和正文取证时，可按目录列文件、搜索字面关键词并读取指定行段。工具只访问当前任务的源码快照，任务日志记录成功调用的工具名和相对路径。
+
 ## 工具与数据范围
 
 工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_models`、`repo_atlas_wiki_status`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_generate` 等。Wiki 操作每次核对当前 DSH 登记的真实根目录。

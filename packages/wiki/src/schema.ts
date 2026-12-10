@@ -177,10 +177,17 @@ const planningTopicDraftSchema = planningTopicSchema
   .unwrap()
   .omit({ sourcePaths: true })
   .extend({
+    refine: z.boolean().optional(),
     sourceIds: z
       .array(z.string().regex(/^s[1-9]\d*$/))
       .min(1)
       .readonly(),
+  })
+  .readonly();
+const ignoredPlanningSourceSchema = z
+  .object({
+    sourceId: z.string().regex(/^s[1-9]\d*$/),
+    reason: z.string().min(1).max(600),
   })
   .readonly();
 export const planningTopicRefinementSchema = z
@@ -189,7 +196,7 @@ export const planningTopicRefinementSchema = z
       .array(
         planningTopicDraftSchema
           .unwrap()
-          .omit({ kind: true, rootPageId: true })
+          .omit({ kind: true, rootPageId: true, refine: true })
           .readonly(),
       )
       .readonly(),
@@ -200,6 +207,7 @@ export const hierarchyRootSchema = z
     outline: evidenceOutlineSchema,
     branches: z.array(hierarchyBranchSchema).readonly(),
     topics: z.array(planningTopicDraftSchema).min(1).readonly(),
+    ignoredSources: z.array(ignoredPlanningSourceSchema).readonly().optional(),
   })
   .readonly();
 /** 一级复查允许模型按源码调整尚未展开的栏目。 */
@@ -283,16 +291,8 @@ export const hierarchyTopicRepairSchema = z
       .readonly(),
     topics: z.array(planningTopicDraftSchema).readonly(),
     pages: z.array(evidencePagePlanSchema).readonly(),
-  })
-  .readonly();
-/** 技术入口单独补齐，模型只描述新增主题及其真实来源。 */
-export const technicalTopicRepairSchema = hierarchyTopicRepairSchema
-  .unwrap()
-  .omit({ assignments: true })
-  .extend({
-    topics: z
-      .array(planningTopicDraftSchema.unwrap().omit({ kind: true }).readonly())
-      .readonly(),
+    ignoredSources: z.array(ignoredPlanningSourceSchema).readonly().optional(),
+    refineTopicIds: z.array(z.string()).readonly().optional(),
   })
   .readonly();
 export const hierarchyExpansionSchema = z

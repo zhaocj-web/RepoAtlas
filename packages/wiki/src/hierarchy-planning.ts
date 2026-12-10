@@ -3,7 +3,7 @@ import { normalizeOutlineEvidence, sourceCatalog } from './evidence.ts';
 import {
   isMobileBuildManifest,
   rootPlanningMaterials,
-  requiredPlanningSources,
+  planningEntryCandidates,
 } from './planning-topics.ts';
 import { normalizeOutlineNavigation, validateOutline } from './validation.ts';
 import { hierarchyRootClassificationSchema } from './schema.ts';
@@ -164,22 +164,24 @@ const hierarchyRules = [
 /** 第一轮只输出一级目录，尽早固定可审阅的主题结构。 */
 export function hierarchyRootPrompt(params: RootPromptParams): string {
   const classification = hierarchyRootClassificationSchema.unwrap().shape;
-  const required = requiredPlanningSources(params);
+  const candidates = planningEntryCandidates(params);
   return [
     hierarchyRules,
-    `语言 ${params.language}。只输出 {topics,outline,branches}，outline.pages 全部 parentId=null，禁止在本轮输出二级及更深目录。relatedPageIds 和 delegatedTopics 只能引用本轮已创建的一级页；未来子主题不预分配 ID、不添加引用，留待分支展开时建立。`,
+    `语言 ${params.language}。只输出 {topics,outline,branches,ignoredSources}，outline.pages 全部 parentId=null，禁止在本轮输出二级及更深目录。relatedPageIds 和 delegatedTopics 只能引用本轮已创建的一级页；未来子主题不预分配 ID、不添加引用，留待分支展开时建立。`,
     `页面 type 只使用 ${classification.pages.element.shape.type.options.join(' / ')}。主题 kind 只使用 ${classification.topics.element.shape.kind.options.join(' / ')}。每个字段只填一个枚举值。`,
     '有多个实际业务域时，按业务目标与协作关系组织一级入口。多个关联领域可以共用一个栏目，具体操作留给下一级规划；主题和栏目名称由源码内容决定。独立技术体系与业务内容根据实际职责安排，没有业务功能的项目无需建立空栏目。',
-    '依据项目入口、配置、说明与完整文件树识别实际业务功能和技术设计。topics 记录具体业务目标、技术机制及辅助材料归属，包含 id、title、kind、purpose、rootPageId、sourceIds。sourceIds 仅填写 materials.id 的 s 开头编号，sourcePrefixes 才用于目录或文件前缀。requiredSourceIds 是必须承接的业务或模块入口，其余材料只选支撑主题的关键线索。每个业务 topic 对应一个有触发入口、目标和结果的功能，每个技术 topic 对应一个有明确职责的机制。多个不同目标不能用一个笼统 topic 代替，依据实现区分业务入口和技术机制。',
-    'technicalEntries 是独立检查的技术入口，每个 id 都由 technical 主题承接。同一技术栏目可以承接多个主题。按源码分别记录启动、导航、平台集成、构建和交付等能独立配置、变更或排查的机制；共同完成同一维护任务的入口合并。一级业务栏目与已有技术体系并列。',
+    '依据项目入口、配置、说明与完整文件树识别实际业务功能和技术设计。topics 记录具体业务目标、技术机制及辅助材料归属，包含 id、title、kind、purpose、rootPageId、sourceIds。sourceIds 仅填写 materials.id 的 s 开头编号，sourcePrefixes 才用于目录或文件前缀。reviewCandidates 是可能的入口线索，根据实际源码判断归属；无文档价值或重复的候选可在 ignoredSources 给出 {sourceId,reason}。为需要更近一步核对独立职责的主题设置 refine=true，其余设为 false。每个业务 topic 对应一个有触发入口、目标和结果的功能，每个技术 topic 对应一个有明确职责的机制。多个不同目标不能用一个笼统 topic 代替，依据实现区分业务入口和技术机制。',
+    '候选入口的 entryKind 是检索线索。技术、业务与辅助材料的实际归类由你判断，能协作解释同一职责的文件可以共用一个主题。',
     '遇到移动端工程清单时检查依赖装配、构建变体与产物。承接这些清单的技术主题应说明构建与交付职责，单独规划能独立维护的环节，并保留原生运行时初始化与桥接的主题。',
     JSON.stringify({
       tree: params.snapshot.tree,
       materials: rootPlanningMaterials(params),
-      requiredSourceIds: required.map((source) => source.id),
-      technicalEntries: required
-        .filter((source) => source.entryKind === 'technical')
-        .map((source) => ({ id: source.id, path: source.path })),
+      reviewCandidates: candidates.map((source) => ({
+        id: source.id,
+        path: source.path,
+        entryKind: source.entryKind,
+        entryGroup: source.entryGroup,
+      })),
       overview: params.snapshot.sources
         .filter((source) =>
           /(?:^|\/)(?:readme(?:\.md)?|agents\.md|package\.json|pyproject\.toml|cargo\.toml)$/i.test(
@@ -301,7 +303,7 @@ export function hierarchyBranchPrompt(params: BranchPromptParams): string {
     `语言 ${params.language}。只输出 {parent,children,branches,missingPaths,coverage}。parent 只描述当前页职责，不返回 id 或 parentId。children 只放直接子页，每项使用新 id，不返回 parentId。服务会沿用当前父页 ID ${params.branch.pageId} 并建立直接归属。branches 只能引用新子页，没有子页时返回空数组。`,
     'parent 和每个 child 都必须填写 scope，写出它独立负责的问题和内容边界。',
     '如果 parent 为多个实际业务域提供入口，按各业务域的读者目标规划子页。只有一个业务域且足以在父页讲清时，可以直接完善父页。每个子页统领相关业务功能，按独立操作或规则判断是否继续细分。',
-    '其他父页先判断是否需要拆分：没有多项独立读者目标时 children、branches 返回空数组，完善父页即可。只有一个子主题时合入父页，避免重复层级。需要拆分时覆盖当前主题的独立子主题，同一操作的步骤、选择器或字段状态通常保留为章节。不得在本轮递归写出孙节点。',
+    '其他父页先判断是否需要拆分：如果现有父页足以回答读者问题，children、branches 可以为空。只有父子页承担不同读者任务时才建立新的层级。需要拆分时覆盖当前主题的独立子主题，同一操作的步骤、选择器或字段状态通常保留为章节。不得在本轮递归写出孙节点。',
     '对于承接多个技术主题的一级栏目，先按可独立实施的配置、变更和排障任务划分子页。职责相同或必须一起操作的多个技术主题可由同一子页承接；如果可以独立维护，就分别由子页承接，父页只说明共用逻辑、关系和入口。不要把已有的独立技术职责全部列成父页章节。',
     ...(usesBuildManifests
       ? [

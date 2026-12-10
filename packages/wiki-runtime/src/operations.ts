@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { WikiProject } from '@repo-atlas/wiki';
 import { settingsSchema, resolveModel } from '@repo-atlas/wiki';
 import type { WikiModelClient } from './model-client.ts';
+import { readWikiSource } from './source-reader.ts';
 import type { WikiStore } from './store.ts';
 import type { WikiEngine } from './engine.ts';
 import { digest, gitRead } from './scanner.ts';
@@ -185,24 +186,11 @@ export function createWikiOperations(
       if (input.jobId && state.job?.id !== input.jobId)
         throw new Error('生成任务已更新，请刷新页面后重新查看引用。');
       const snapshot = input.jobId ? state.job?.snapshot : state.manifest?.snapshot;
-      const source = snapshot?.sources.find((source) => source.path === input.path);
-      if (
-        !source ||
-        input.startLine < source.startLine ||
-        input.endLine > source.endLine ||
-        input.endLine < input.startLine ||
-        input.endLine - input.startLine > 250
-      )
-        throw new Error('引用超出当前文档源码快照范围。');
-      return {
-        path: source.path,
-        hash: source.hash,
-        startLine: input.startLine,
-        text: source.text
-          .split('\n')
-          .slice(input.startLine - source.startLine, input.endLine - source.startLine + 1)
-          .join('\n'),
-      };
+      return readWikiSource({
+        ...input,
+        sources: snapshot?.sources ?? [],
+        maxLines: 251,
+      });
     },
   });
   register({

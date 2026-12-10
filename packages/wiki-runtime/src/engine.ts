@@ -68,7 +68,11 @@ import type {
 import type { WikiStore } from './store.ts';
 import { appendPlanningInput } from './job-log.ts';
 import type { JobLogMessage } from './job-log.ts';
-import type { WikiModelClient } from './model-client.ts';
+import type {
+  GenerateParams,
+  ModelSourceAccess,
+  WikiModelClient,
+} from './model-client.ts';
 import { ModelCallExitError, ModelCallTimeoutError } from './model-client.ts';
 import {
   scanRepository,
@@ -128,6 +132,7 @@ type PageParams = PageTaskParams & {
 type CollectPageEvidenceParams = Pick<
   PageParams,
   | 'root'
+  | 'jobId'
   | 'plan'
   | 'outline'
   | 'settings'
@@ -166,14 +171,11 @@ type ReviewSourceGroupParams = ReviewOutlineParams & {
 };
 type RecordOutlineReviewFailureParams = RootParams & { readonly error: Error };
 type PlannedOutline = { readonly outline: WikiOutline; readonly snapshot: Snapshot };
-type RequestParams<T> = {
-  readonly schema: z.ZodType<T>;
-  readonly prompt: string;
-  readonly model: ModelSelection;
-  readonly timeoutMs: number;
-  readonly signal: AbortSignal;
+type PlanningModelRequestParams<T> = RootParams & GenerateParams<T>;
+type SourceAccessParams = RootParams & {
+  readonly snapshot: Pick<Snapshot, 'tree' | 'sources'>;
+  readonly jobId: string;
 };
-type PlanningModelRequestParams<T> = RootParams & RequestParams<T>;
 type PagePlanErrorParams = {
   readonly issues: readonly PlanIssue[];
   readonly sources: readonly Source[];
@@ -394,7 +396,7 @@ export class WikiEngine {
   }
 
   /** 暂态网络错误最多重试三次；登录与配额错误直接交给用户处理。 */
-  private async request<T>(params: RequestParams<T>): Promise<T> {
+  private async request<T>(params: GenerateParams<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.options.client.generate(params);
@@ -409,6 +411,25 @@ export class WikiEngine {
         await delay(30000 * 2 ** attempt, undefined, { signal: params.signal });
       }
     }
+  }
+
+  /** 只向当前任务提供冻结材料，日志仅记录工具名和已核实的相对路径。 */
+  private sourceAccess(params: SourceAccessParams): ModelSourceAccess {
+    return {
+      tree: params.snapshot.tree,
+      sources: params.snapshot.sources,
+      onToolUse: (tool) => {
+        if (this.options.store.read(params).job?.id !== params.jobId) return;
+        this.options.store.change({
+          root: params.root,
+          event: {
+            level: 'info',
+            message: `源码工具 ${tool.name}${tool.path ? ` · ${tool.path}` : ''}`,
+          },
+          change: (state) => state,
+        });
+      },
+    };
   }
 
   /** 记录目录识别收到的完整输入，任务日志仅展示本地文件位置。 */
@@ -443,7 +464,16 @@ export class WikiEngine {
       }
     }
     params.signal.throwIfAborted();
-    return await this.request(params);
+    return await this.request({
+      ...params,
+      ...(job?.snapshot && {
+        sourceAccess: this.sourceAccess({
+          ...params,
+          snapshot: job.snapshot,
+          jobId: job.id,
+        }),
+      }),
+    });
   }
 
   /** 规划器只通过宿主模型与插件存储交互，便于保留每阶段检查点。 */
@@ -784,6 +814,13 @@ export class WikiEngine {
     try {
       selection = await this.request({
         schema: sourceSelectionSchema,
+        sourceAccess: this.sourceAccess({
+          ...params,
+          snapshot: {
+            tree: params.availableRanges.map((range) => range.path),
+            sources: params.repairSources,
+          },
+        }),
         prompt: evidencePrompt({
           page: params.plan,
           context: pageContext({ outline: params.outline, page: params.plan }),
@@ -825,7 +862,6 @@ export class WikiEngine {
       ],
       targets,
       ranges,
-      includePackageManifests: params.plan.type === 'architecture',
     });
     const additionalPaths = new Set(
       sources.map((source) => source.path).filter((path) => !scopedPaths.has(path)),
@@ -1122,10 +1158,7 @@ export class WikiEngine {
         ? params.checkpoint
         : undefined;
     let issues: readonly string[] = result?.issues ?? [];
-    const technical = usesTechnicalEvidence({
-      settings: params.settings,
-      page: params.plan,
-    });
+    const technical = usesTechnicalEvidence(params);
     const reviewNotes = issues.join('\n');
     const checkpointRanges =
       params.checkpoint && technical
@@ -1264,7 +1297,6 @@ export class WikiEngine {
       const mechanical = pageIssues({
         content: draft.content,
         snapshot: evidence,
-        technical,
       });
       if (!result && !mechanical.length) {
         const checkpoint: WikiPage = {
@@ -1670,8 +1702,7 @@ export class WikiEngine {
           return (
             !page?.verified ||
             !page.card ||
-            (usesTechnicalEvidence({ page: plan, settings }) &&
-              !hasPageCoverage({ page }))
+            (usesTechnicalEvidence({ settings }) && !hasPageCoverage({ page }))
           );
         });
         // 深度任务先补齐缺页，标准模式先接着核验初稿。已有核验结果的页面排在末尾。
@@ -1681,12 +1712,10 @@ export class WikiEngine {
               page: checkpoints.get(a.id),
               granularity: settings.granularity,
             }) -
-              pageQueueOrder({
-                page: checkpoints.get(b.id),
-                granularity: settings.granularity,
-              }) ||
-            Number(usesTechnicalEvidence({ page: b, settings })) -
-              Number(usesTechnicalEvidence({ page: a, settings })),
+            pageQueueOrder({
+              page: checkpoints.get(b.id),
+              granularity: settings.granularity,
+            }),
         );
         const queue: QueuedPage[] = pending.map((plan) => ({
           plan,
@@ -1735,7 +1764,7 @@ export class WikiEngine {
               const plannedSources = snapshot.sources.filter((source) =>
                 plan.relatedPaths.includes(source.path),
               );
-              const technical = usesTechnicalEvidence({ page: plan, settings });
+              const technical = usesTechnicalEvidence({ settings });
               const dependencies = technical
                 ? relatedSourcePaths({ sources: plannedSources, knownPaths, aliases })
                 : [];
@@ -1746,26 +1775,12 @@ export class WikiEngine {
               const linkedPaths = new Set(
                 technical
                   ? roundOutline.pages.flatMap((page) =>
-                      page.parentId === plan.id ||
-                      plan.relatedPageIds.includes(page.id) ||
-                      (plan.type === 'architecture' &&
-                        page.parentId !== null &&
-                        plan.relatedPageIds.includes(page.parentId))
+                      page.parentId === plan.id || plan.relatedPageIds.includes(page.id)
                         ? page.relatedPaths
                         : [],
                     )
                   : [],
               );
-              if (technical && plan.type === 'architecture') {
-                const sourcePaths = [...pagePaths, ...linkedPaths];
-                for (const source of snapshot.sources) {
-                  if (source.path === 'package.json') linkedPaths.add(source.path);
-                  if (!source.path.endsWith('/package.json')) continue;
-                  const directory = source.path.slice(0, -'package.json'.length);
-                  if (sourcePaths.some((path) => path.startsWith(directory)))
-                    linkedPaths.add(source.path);
-                }
-              }
               const pageSnapshot = {
                 ...snapshot,
                 sources: [

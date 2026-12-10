@@ -1,4 +1,3 @@
-import { usesTechnicalEvidence } from './page-template.ts';
 import type {
   EvidenceTarget,
   Source,
@@ -6,6 +5,13 @@ import type {
   WikiOutline,
   WikiSettings,
 } from './schema.ts';
+
+type TechnicalEvidenceParams = { readonly settings: WikiSettings };
+
+/** 深度模式交给模型逐页规划证据与写作任务，不按标题或类型跳过。 */
+export function usesTechnicalEvidence(params: TechnicalEvidenceParams): boolean {
+  return params.settings.granularity === 'deep';
+}
 
 type NormalizeEvidenceParams = {
   readonly outline: WikiOutline;
@@ -24,8 +30,7 @@ export function normalizeOutlineEvidence(params: NormalizeEvidenceParams): WikiO
           ? { ...page, relatedPaths: validPaths }
           : page;
       if (!entry.evidenceQuestions?.length) return entry;
-      if (!usesTechnicalEvidence({ page: entry, settings: params.settings }))
-        return { ...entry, evidenceQuestions: [] };
+      if (!usesTechnicalEvidence(params)) return { ...entry, evidenceQuestions: [] };
       const paths = new Set(entry.relatedPaths);
       return {
         ...entry,
@@ -44,7 +49,6 @@ type EvidenceParams = {
   readonly ranges?: readonly SourceRange[];
   readonly existing?: readonly Source[];
   readonly priorityRanges?: readonly SourceRange[];
-  readonly includePackageManifests?: boolean;
 };
 type SourceCatalogParams = { readonly sources: readonly Source[] };
 type GroupSourcesForOutlineParams = SourceCatalogParams & { readonly capacity: number };
@@ -337,12 +341,6 @@ export function selectEvidence(params: EvidenceParams): readonly Source[] {
       });
     }
   }
-
-  if (params.includePackageManifests)
-    for (const file of files.values()) {
-      if (/(?:^|\/)package\.json$/.test(file.source.path))
-        addWindow({ ...file, start: 0, end: Math.min(120, file.lines.length) });
-    }
 
   // 为已选文件保留少量模块上下文，便于判断引用符号来自局部、模块还是导入。
   const focusPaths = new Set([

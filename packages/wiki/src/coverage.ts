@@ -1,4 +1,3 @@
-import type { CoverageRequirement } from './page-template.ts';
 import type {
   CoverageCheck,
   PagePlan,
@@ -9,6 +8,10 @@ import type {
 } from './schema.ts';
 import { findSourceCitations } from './citations.ts';
 
+type CoverageRequirement = {
+  readonly id: string;
+  readonly evidence: string;
+};
 type PageCoverageParams = {
   readonly page: PagePlan;
   readonly writingBrief?: WritingBrief;

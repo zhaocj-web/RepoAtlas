@@ -307,16 +307,13 @@ export async function freezeSources(params: FreezeSourcesParams): Promise<Snapsh
   const expanded = new Set<string>();
   const warnings = [...params.snapshot.warnings];
   let budget = 8 * 1024 * 1024;
-  const technical = params.outline.pages.filter((page) =>
-    usesTechnicalEvidence({ page, settings: params.settings }),
+  const expand = usesTechnicalEvidence(params);
+  const order = [...params.outline.pages].sort(
+    (a, b) =>
+      Number(Boolean(b.evidenceQuestions?.length)) -
+      Number(Boolean(a.evidenceQuestions?.length)),
   );
-  const priority = new Set(technical.map((page) => page.id));
-  const order = [
-    ...technical,
-    ...params.outline.pages.filter((page) => !priority.has(page.id)),
-  ];
   for (const page of order) {
-    const expand = priority.has(page.id);
     if (expand && budget < 1024) {
       warnings.push('深度取证达到全局读取预算，部分文件仅保留初始材料。');
       continue;
@@ -349,7 +346,9 @@ export async function freezeSources(params: FreezeSourcesParams): Promise<Snapsh
       if (!before || source.endLine >= before.endLine) frozen.set(source.path, source);
     }
   }
-  const technicalPaths = new Set(technical.flatMap((page) => page.relatedPaths));
+  const technicalPaths = new Set(
+    expand ? order.flatMap((page) => page.relatedPaths) : [],
+  );
   const dependencies = relatedSourcePaths({
     sources: [...frozen.values()].filter((source) => technicalPaths.has(source.path)),
     knownPaths: new Set(params.snapshot.tree),
