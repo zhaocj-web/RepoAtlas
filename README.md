@@ -117,7 +117,7 @@ DSH 直接使用宿主工作区和模型服务。默认将 Wiki 写入 `DSH_HOME
 - `plugins/codex/src/ui`：Codex MCP Apps 浏览器适配层与主题样式；构建为插件内的 HTML 资源。
 - `plugins/codex/src/index.ts`：唯一运行入口，读取环境配置并启动 MCP 服务。
 - `packages/wiki-runtime/src`：两端共用的 Wiki 生成任务、源码快照、存储及操作。
-- `packages/wiki-runtime/skills/wiki-planning`：随两端插件独立打包，规划时自动加载的 Skill。
+- `packages/wiki-runtime/skills`：源码勘察、目录规划、取证、正文写作、内容核验和知识卡片 Agent 各自加载的 Skill。
 - `plugins/deepseek/src`：DSH 原生工具、侧栏界面和宿主模型适配。
 - `scripts/build.ts`：分别生成 Codex 与 DeepSeek 的独立插件产物。
 

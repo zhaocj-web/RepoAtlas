@@ -20,13 +20,13 @@ import {
   hierarchyRootResponseSchema,
   hierarchyRootSchema,
   hierarchyTopicRepairSchema,
-  matchesHierarchyPrefix,
   normalizeHierarchyEvidence,
   normalizeOutlineNavigation,
   normalizePlanningTopics,
   planningTopicRefinementPrompt,
   planningTopicRefinementSchema,
   planningEntryCandidates,
+  planningDiscoverySchema,
   validateHierarchyBranches,
   validateOutline,
   validateTopicCoverage,
@@ -43,10 +43,11 @@ import type {
   WikiOutline,
   WikiSettings,
 } from '@repo-atlas/wiki';
-import { readSources, sampleOutlineSources } from './scanner.ts';
+import { readSources } from './scanner.ts';
 import { ModelCallExitError } from './model-client.ts';
 
 type PlanningRequestParams<T> = {
+  readonly agent?: 'discovery';
   readonly schema: z.ZodType<T>;
   readonly prompt: string;
   readonly model: ModelSelection;
@@ -148,44 +149,82 @@ function mergeSources(params: MergeSourcesParams): Snapshot {
   return { ...params.snapshot, sources: [...sources.values()] };
 }
 
-/** 只读取当前主题的代表实现，不再为生成一级目录扫描所有模块正文。 */
-async function readBranchSources(params: BranchParams): Promise<Snapshot> {
-  const parent = params.outline.pages.find((page) => page.id === params.branch.pageId);
-  const directories = new Map<string, string>();
-  const candidates = params.snapshot.tree.filter((path) =>
-    params.branch.sourcePrefixes.some((prefix) =>
-      matchesHierarchyPrefix({ path, prefix }),
-    ),
-  );
-  for (const path of candidates) {
-    const directory = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-    if (!directories.has(directory) || /(?:^|\/)(?:index|main)\.[^.]+$/.test(path))
-      directories.set(directory, path);
-  }
-  const representatives = [...directories.values()];
-  const stride = Math.max(1, Math.ceil(representatives.length / 24));
+type DiscoverPlanningSourcesParams = Pick<
+  DeepPlanningParams,
+  'root' | 'snapshot' | 'settings' | 'model' | 'signal' | 'request' | 'update'
+>;
+
+/** 由勘察 Agent 选出文件与证据组，读取层只执行有界且已登记的路径。 */
+export async function discoverPlanningSources(
+  params: DiscoverPlanningSourcesParams,
+): Promise<Snapshot> {
+  const tree = new Set(params.snapshot.tree);
   const known = new Set(params.snapshot.sources.map((source) => source.path));
-  const paths = [
-    ...new Set([
-      ...(parent?.relatedPaths ?? []),
-      ...representatives.filter((_path, index) => index % stride === 0),
-    ]),
-  ].filter((path) => !known.has(path));
-  const budget =
-    8 * 1024 * 1024 -
-    params.snapshot.sources.reduce(
-      (size, source) => size + Buffer.byteLength(source.text),
-      0,
+  let validationIssue: string | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response: z.infer<typeof planningDiscoverySchema> = await requestPlanningResult(
+      {
+        ...params,
+        agent: 'discovery',
+        schema: planningDiscoverySchema,
+        timeoutMs: params.settings.plannerAttemptTimeoutMs,
+        prompt: [
+          `使用 ${params.settings.language} 组织证据组。只输出 {candidates:[{path,group}]}。每个路径取自 tree，只出现一次。同一组代表有协作关系、需要一起阅读的文件。`,
+          JSON.stringify({
+            tree: params.snapshot.tree,
+            available: [...known],
+            validationIssue,
+          }),
+        ].join('\n\n'),
+      },
     );
-  if (!paths.length || budget <= 0) return params.snapshot;
-  const additional = await readSources({
-    root: params.root,
-    paths,
-    signal: params.signal,
-    fileByteLimit: 8 * 1024,
-    byteBudget: Math.min(192 * 1024, budget),
-  });
-  return mergeSources({ snapshot: params.snapshot, additional });
+    const candidates = new Map(
+      response.candidates.map((candidate) => [candidate.path, candidate]),
+    );
+    const paths = [...candidates.keys()];
+    const unknown = paths.filter((path) => !tree.has(path));
+    if (unknown.length || candidates.size !== response.candidates.length) {
+      validationIssue = unknown.length
+        ? `以下文件不在本轮目录树：${unknown.join('、')}。`
+        : '候选文件重复，每个路径只能出现一次。';
+      continue;
+    }
+    const unread = paths.filter((path) => !known.has(path));
+    const additional: Source[] = [];
+    let budget = 4 * 1024 * 1024;
+    for (let offset = 0; offset < unread.length && budget >= 1024; offset += 24) {
+      const batch = await readSources({
+        root: params.root,
+        paths: unread.slice(offset, offset + 24),
+        signal: params.signal,
+        fileByteLimit: 16 * 1024,
+        expanded: true,
+        byteBudget: budget,
+      });
+      for (const source of batch) {
+        additional.push(source);
+        budget -= Buffer.byteLength(source.text);
+      }
+    }
+    const snapshot = mergeSources({ snapshot: params.snapshot, additional });
+    const readable = new Set(snapshot.sources.map((source) => source.path));
+    const planningCandidates = [...candidates.values()].filter((candidate) =>
+      readable.has(candidate.path),
+    );
+    if (!planningCandidates.length) {
+      validationIssue = '所选文件未取得有界的可读内容。';
+      continue;
+    }
+    const result = { ...snapshot, planningCandidates };
+    params.update({
+      job: {
+        snapshot: result,
+        message: `源码勘察完成，已选出 ${planningCandidates.length} 份可读材料。`,
+      },
+    });
+    return result;
+  }
+  throw new Error(`源码勘察未得到可用材料：${validationIssue}`);
 }
 
 type RepairBranchClassificationsParams = DeepPlanningParams & {
@@ -242,7 +281,7 @@ async function expandBranch(params: BranchParams) {
     (page) => page.id === params.branch.pageId,
   );
   if (!parentPage) throw new Error('待展开页面不存在。');
-  let snapshot = await readBranchSources(params);
+  let snapshot = params.snapshot;
   let activeRead = params.checkpoint()?.hierarchyPlanning?.activeRead;
   let validationIssue: string | null = null;
   params.update({ job: { snapshot } });
@@ -652,23 +691,6 @@ export async function planDeepWiki(
     let validationIssue: string | null = null;
     if (!draft) {
       let response = currentRoot?.hierarchyRootResponse;
-      if (!response) {
-        params.update({
-          job: {
-            message:
-              '读取各模块入口、业务文案和技术声明，为首轮业务与技术主题识别准备材料。',
-          },
-        });
-        snapshot = mergeSources({
-          snapshot,
-          additional: await sampleOutlineSources({
-            ...params,
-            snapshot,
-            unreadDirectoriesOnly: true,
-          }),
-        });
-        params.update({ job: { snapshot } });
-      }
       for (let attempt = 0; attempt < 2; attempt++) {
         if (!response) {
           params.update({

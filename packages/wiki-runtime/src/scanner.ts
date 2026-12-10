@@ -1,12 +1,12 @@
 import { readdir, readFile, lstat, realpath } from 'node:fs/promises';
-import { basename, dirname, join, relative, extname, resolve, sep } from 'node:path';
+import { dirname, join, relative, extname, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import ignore from 'ignore';
 import type { Ignore } from 'ignore';
 import type { Snapshot, Source, WikiOutline, WikiSettings } from '@repo-atlas/wiki';
-import { isMobileBuildManifest, usesTechnicalEvidence } from '@repo-atlas/wiki';
+import { usesTechnicalEvidence } from '@repo-atlas/wiki';
 import { readSourceAliases, relatedSourcePaths } from './source-dependencies.ts';
 
 const execute = promisify(execFile);
@@ -87,7 +87,6 @@ type GitParams = { readonly root: string; readonly args: readonly string[] };
 type ScanParams = {
   readonly root: string;
   readonly exclude: readonly string[];
-  readonly granularity: WikiSettings['granularity'];
   readonly signal: AbortSignal;
 };
 type ReadSourcesParams = {
@@ -102,7 +101,6 @@ type OutlineSourcesParams = {
   readonly root: string;
   readonly snapshot: Snapshot;
   readonly outline?: WikiOutline;
-  readonly unreadDirectoriesOnly?: boolean;
   readonly signal: AbortSignal;
 };
 type FreezeSourcesParams = {
@@ -240,7 +238,7 @@ export async function readSources(params: ReadSourcesParams): Promise<readonly S
   return sources;
 }
 
-/** 为目录复查按目录采样未纳入规划的实现，优先读取各模块入口。 */
+/** 为旧目录复查提供按目录均匀分布的未读取样本。 */
 export async function sampleOutlineSources(
   params: OutlineSourcesParams,
 ): Promise<readonly Source[]> {
@@ -249,36 +247,11 @@ export async function sampleOutlineSources(
     ...planned,
     ...params.snapshot.sources.map((source) => source.path),
   ]);
-  const plannedDirectories = new Set(planned.map((path) => dirname(path)));
-  const sampledDirectories = new Set(
-    params.snapshot.sources.map((source) => dirname(source.path)),
-  );
-  const entry = /^(?:index|main|app|route|router)\.[^.]+$/i;
-  const candidates = params.snapshot.tree
-    .filter(
-      (path) =>
-        !knownPaths.has(path) &&
-        !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path) &&
-        (!params.unreadDirectoriesOnly || !sampledDirectories.has(dirname(path))),
-    )
-    .map((path) => ({
-      path,
-      directory: dirname(path),
-      entry: entry.test(basename(path)),
-      depth: path.split('/').length,
-    }))
-    .sort(
-      (a, b) =>
-        Number(b.entry) - Number(a.entry) ||
-        Number(plannedDirectories.has(a.directory)) -
-          Number(plannedDirectories.has(b.directory)) ||
-        a.depth - b.depth ||
-        a.path.localeCompare(b.path),
-    );
   const pathsByDirectory = new Map<string, string>();
-  for (const candidate of candidates) {
-    if (!pathsByDirectory.has(candidate.directory))
-      pathsByDirectory.set(candidate.directory, candidate.path);
+  for (const path of params.snapshot.tree) {
+    const directory = dirname(path);
+    if (!knownPaths.has(path) && !pathsByDirectory.has(directory))
+      pathsByDirectory.set(directory, path);
   }
   const paths = [...pathsByDirectory.values()];
   const sources: Source[] = [];
@@ -441,58 +414,20 @@ export async function scanRepository(params: ScanParams): Promise<Snapshot> {
       } else if (
         entry.isFile() &&
         (textExtensions.has(extname(entry.name).toLowerCase()) ||
-          isMobileBuildManifest({ path }) ||
-          /^(readme|makefile|dockerfile|gemfile)$/i.test(entry.name))
+          /^(readme|makefile|dockerfile|gemfile|podfile)$/i.test(entry.name))
       )
         tree.push(path);
     }
   }
   if (visited >= 10000) warnings.push('扫描达到 10000 个条目上限。');
-  const paths = [...tree].sort(
-    (a, b) =>
-      Number(/(?:readme|package\.json|index\.[tj]s|main\.)/i.test(b)) -
-        Number(/(?:readme|package\.json|index\.[tj]s|main\.)/i.test(a)) ||
-      a.localeCompare(b),
-  );
-  const entrySources = await readSources({
+  const paths = [...tree].sort((a, b) => a.localeCompare(b));
+  const stride = Math.max(1, Math.ceil(paths.length / 24));
+  const sources = await readSources({
     root: params.root,
-    paths,
+    paths: paths.filter((_path, index) => index % stride === 0),
     signal: params.signal,
+    fileByteLimit: 12 * 1024,
   });
-  const entryPaths = new Set(entrySources.map((source) => source.path));
-  const buildPaths = new Set(paths.filter((path) => isMobileBuildManifest({ path })));
-  const implementationPaths = [
-    ...[...buildPaths].filter((path) => !entryPaths.has(path)),
-    ...paths.filter(
-      (path) =>
-        !entryPaths.has(path) &&
-        !buildPaths.has(path) &&
-        /(?:^|[/_.-])(?:engine|pipeline|workflow|worker|runner|scheduler|state|store|storage|repository|schema|scanner|client|adapter|server|router|routes|build|install|publish|deploy)(?:[/_.-]|$)/i.test(
-          path,
-        ) &&
-        !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path),
-    ),
-  ];
-  const implementationSources =
-    params.granularity === 'deep'
-      ? await readSources({
-          root: params.root,
-          paths: implementationPaths,
-          signal: params.signal,
-          byteBudget: 192 * 1024,
-        })
-      : [];
-  const aliasConfigSources =
-    params.granularity === 'deep' &&
-    !entryPaths.has('tsconfig.json') &&
-    tree.includes('tsconfig.json')
-      ? await readSources({
-          root: params.root,
-          paths: ['tsconfig.json'],
-          signal: params.signal,
-        })
-      : [];
-  const sources = [...entrySources, ...implementationSources, ...aliasConfigSources];
   const head = await gitRead({
     root: params.root,
     args: ['rev-parse', '--verify', 'HEAD'],

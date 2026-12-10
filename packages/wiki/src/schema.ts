@@ -375,10 +375,17 @@ export const hierarchyAuditSchema = z
     coverage: z.array(topicAssignmentSchema).readonly(),
   })
   .readonly();
+const planningCandidateSchema = z
+  .object({ path: z.string().min(1), group: z.string().min(1).max(200) })
+  .readonly();
+export const planningDiscoverySchema = z
+  .object({ candidates: z.array(planningCandidateSchema).min(1).readonly() })
+  .readonly();
 export const snapshotSchema = z
   .object({
     tree: z.array(z.string()).readonly(),
     sources: z.array(sourceSchema).readonly(),
+    planningCandidates: z.array(planningCandidateSchema).readonly().optional(),
     fingerprint: z.string(),
     head: z.string().nullable(),
     branch: z.string().nullable(),

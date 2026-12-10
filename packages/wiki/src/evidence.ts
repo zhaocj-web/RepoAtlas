@@ -61,7 +61,6 @@ type SymbolLinesParams = {
 };
 type FindSymbolEvidenceParams = SourceCatalogParams & {
   readonly symbols: readonly string[];
-  readonly reviewNotes: readonly string[];
   readonly existing: readonly Source[];
 };
 export type SymbolEvidence = SourceRange & { readonly symbol: string };
@@ -109,17 +108,6 @@ export function restoreDraftEvidence(
 // 均匀采样实际声明和分支，避免把长文件后的关键实现全部排除在视野外。
 const landmark =
   /^\s*(?:#{1,5}\s|(?:export|import|class|interface|type|async|function|def|func|struct|enum|fn|catch|case|return|throw)\b|(?:if|for|while|switch)\s*\(|[\w$]+\s*(?:\([^;]*\)\s*(?:\{|:)|:\s*[\S]))/;
-const eventCall =
-  /\b(?:emit|addListener|addEventListener|on|once|subscribe)\s*\(\s*(?:(["'])([A-Za-z_$][\w$]{2,99})\1|(?:[\w$]+\.)+([A-Za-z_$][\w$]{2,99}))/g;
-
-/** 取得实际发送或监听调用里的通道名称，供冻结源码中查找另一端。 */
-export function sourceEventNames(params: SourceCatalogParams): readonly string[] {
-  const events = params.sources.flatMap((source) =>
-    [...source.text.matchAll(eventCall)].map((match) => match[2] ?? match[3] ?? ''),
-  );
-  return [...new Set(events.filter(Boolean))];
-}
-
 /** 向取证模型提供有原始行号的声明与分支提示，正文材料由后续按行读取。 */
 export function sourceCatalog(params: SourceCatalogParams) {
   return params.sources.map((source) => {
@@ -210,16 +198,9 @@ function symbolLines(params: SymbolLinesParams): readonly number[] {
 export function findSymbolEvidence(
   params: FindSymbolEvidenceParams,
 ): readonly SymbolEvidence[] {
-  const noteSymbols = params.reviewNotes.flatMap((note) =>
-    [
-      ...note.matchAll(
-        /`([A-Za-z_$][\w$]{2,99})`|(?<![\w$])([A-Za-z_$][\w$]*[A-Z_$][\w$]*)(?![\w$])/g,
-      ),
-    ].map((match) => match[1] ?? match[2] ?? ''),
-  );
   const symbols = [
     ...new Set(
-      [...params.symbols, ...noteSymbols].filter(
+      params.symbols.filter(
         (symbol) => symbol !== 'default' && /^[A-Za-z_$][\w$]{2,99}$/.test(symbol),
       ),
     ),
@@ -227,8 +208,7 @@ export function findSymbolEvidence(
   if (!symbols.length) return [];
   const candidates = params.sources.flatMap((source) => {
     const matching = symbols.filter((symbol) => source.text.includes(symbol));
-    if (!matching.length || /\.(?:md|markdown|rst|adoc|txt)$/i.test(source.path))
-      return [];
+    if (!matching.length) return [];
     const lines = source.text.split('\n');
     const covered = params.existing.filter((item) => item.path === source.path);
     const positions = new Map<string, readonly number[]>();
