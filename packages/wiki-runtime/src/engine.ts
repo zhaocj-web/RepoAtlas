@@ -66,6 +66,7 @@ import type {
   WritingBrief,
 } from '@repo-atlas/wiki';
 import type { WikiStore } from './store.ts';
+import { appendPlanningInput } from './job-log.ts';
 import type { JobLogMessage } from './job-log.ts';
 import type { WikiModelClient } from './model-client.ts';
 import { ModelCallExitError, ModelCallTimeoutError } from './model-client.ts';
@@ -172,6 +173,7 @@ type RequestParams<T> = {
   readonly timeoutMs: number;
   readonly signal: AbortSignal;
 };
+type PlanningModelRequestParams<T> = RootParams & RequestParams<T>;
 type PagePlanErrorParams = {
   readonly issues: readonly PlanIssue[];
   readonly sources: readonly Source[];
@@ -409,13 +411,48 @@ export class WikiEngine {
     }
   }
 
+  /** 记录目录识别收到的完整输入，任务日志仅展示本地文件位置。 */
+  private async requestPlanning<T>(params: PlanningModelRequestParams<T>): Promise<T> {
+    params.signal.throwIfAborted();
+    const job = this.options.store.read(params).job;
+    if (job) {
+      try {
+        const path = await appendPlanningInput({
+          directory: join(
+            this.options.store.directory,
+            'history',
+            digest({ text: params.root }),
+          ),
+          job,
+          model: params.model,
+          prompt: params.prompt,
+          schema: z.toJSONSchema(params.schema),
+        });
+        const message = `模型识别输入日志：${path}`;
+        if (!job.logs.some((entry) => entry.message === message))
+          this.options.store.change({
+            root: params.root,
+            event: { level: 'info', message },
+            change: (state) => {
+              if (state.job?.id !== job.id) throw new Error('任务已切换。');
+              return state;
+            },
+          });
+      } catch {
+        console.error('无法保存 Wiki 目录识别输入日志。');
+      }
+    }
+    params.signal.throwIfAborted();
+    return await this.request(params);
+  }
+
   /** 规划器只通过宿主模型与插件存储交互，便于保留每阶段检查点。 */
   private planningCallbacks(
     params: RootParams,
   ): Pick<DeepPlanningParams, 'request' | 'checkpoint' | 'update'> {
     const root = params.root;
     return {
-      request: (params) => this.request(params),
+      request: (params) => this.requestPlanning({ ...params, root }),
       checkpoint: () => this.options.store.read({ root }).job,
       update: (params) => this.update({ root, ...params }),
     };
@@ -428,7 +465,8 @@ export class WikiEngine {
     let validationIssue: string | null = null;
     const knownPaths = new Set(params.snapshot.tree);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const draft = await this.request({
+      const draft = await this.requestPlanning({
+        root: params.root,
         schema: topicOutlineSchema,
         prompt: planPrompt({ ...params, validationIssue }),
         model: params.model,
@@ -565,7 +603,8 @@ export class WikiEngine {
   ): Promise<WikiOutline> {
     const snapshot = { ...params.snapshot, sources: params.sources };
     try {
-      const revision = await this.request({
+      const revision = await this.requestPlanning({
+        root: params.root,
         schema: outlineRevisionSchema,
         prompt: outlineCoveragePrompt({ ...params, snapshot }),
         model: params.model,
@@ -656,7 +695,8 @@ export class WikiEngine {
         message: `根据源码校准 ${issues.length} 个页面的职责。`,
       },
     });
-    const revision = await this.request({
+    const revision = await this.requestPlanning({
+      root: params.root,
       schema: outlineRevisionSchema,
       prompt: repairOutlinePrompt({ ...params, issues, sources }),
       model: params.model,
@@ -1530,7 +1570,7 @@ export class WikiEngine {
           snapshot,
           attemptedHead: snapshot.head,
           status: 'plan',
-          message: '规划目录与阅读路线。',
+          message: '规划 Wiki 目录。',
         },
       });
       const previous = this.options.store.read(params).manifest;

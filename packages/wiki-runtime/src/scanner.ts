@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import ignore from 'ignore';
 import type { Ignore } from 'ignore';
 import type { Snapshot, Source, WikiOutline, WikiSettings } from '@repo-atlas/wiki';
-import { usesTechnicalEvidence } from '@repo-atlas/wiki';
+import { isMobileBuildManifest, usesTechnicalEvidence } from '@repo-atlas/wiki';
 import { readSourceAliases, relatedSourcePaths } from './source-dependencies.ts';
 
 const execute = promisify(execFile);
@@ -442,6 +442,7 @@ export async function scanRepository(params: ScanParams): Promise<Snapshot> {
       } else if (
         entry.isFile() &&
         (textExtensions.has(extname(entry.name).toLowerCase()) ||
+          isMobileBuildManifest({ path }) ||
           /^(readme|makefile|dockerfile|gemfile)$/i.test(entry.name))
       )
         tree.push(path);
@@ -460,14 +461,19 @@ export async function scanRepository(params: ScanParams): Promise<Snapshot> {
     signal: params.signal,
   });
   const entryPaths = new Set(entrySources.map((source) => source.path));
-  const implementationPaths = paths.filter(
-    (path) =>
-      !entryPaths.has(path) &&
-      /(?:^|[/_.-])(?:engine|pipeline|workflow|worker|runner|scheduler|state|store|storage|repository|schema|scanner|client|adapter|server|router|routes|build|install|publish|deploy)(?:[/_.-]|$)/i.test(
-        path,
-      ) &&
-      !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path),
-  );
+  const buildPaths = new Set(paths.filter((path) => isMobileBuildManifest({ path })));
+  const implementationPaths = [
+    ...[...buildPaths].filter((path) => !entryPaths.has(path)),
+    ...paths.filter(
+      (path) =>
+        !entryPaths.has(path) &&
+        !buildPaths.has(path) &&
+        /(?:^|[/_.-])(?:engine|pipeline|workflow|worker|runner|scheduler|state|store|storage|repository|schema|scanner|client|adapter|server|router|routes|build|install|publish|deploy)(?:[/_.-]|$)/i.test(
+          path,
+        ) &&
+        !/\.(?:md|rst|txt|json|ya?ml|toml)$/i.test(path),
+    ),
+  ];
   const implementationSources =
     params.granularity === 'deep'
       ? await readSources({

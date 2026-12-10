@@ -8,6 +8,7 @@ import type { WikiStore } from './store.ts';
 import type { WikiEngine } from './engine.ts';
 import { digest, gitRead } from './scanner.ts';
 import { exportWiki } from './export.ts';
+import { modelInputLogName } from './job-log.ts';
 
 const rootInput = z.object({ root: z.string().min(1) });
 type RootParams = z.infer<typeof rootInput>;
@@ -239,7 +240,7 @@ export function createWikiOperations(
             .map(async (name) => ({ name, info: await stat(join(directory, name)) })),
         )
       ).sort((a, b) => b.info.mtimeMs - a.info.mtimeMs);
-      const files = [
+      const archives = [
         ...allFiles.filter((file) => file.name.startsWith('job-')).slice(keepJobs),
         ...allFiles.filter((file) => !file.name.startsWith('job-')).slice(keepRevisions),
       ].filter(
@@ -248,6 +249,15 @@ export function createWikiOperations(
           file.name !== `job-${project.job?.id}.json` &&
           file.info.mtimeMs < Date.now() - olderThanDays * 86400000,
       );
+      const namesSet = new Set(names);
+      const logs = await Promise.all(
+        archives
+          .filter((file) => file.name.startsWith('job-'))
+          .map((file) => modelInputLogName({ jobId: file.name.slice(4, -5) }))
+          .filter((name) => namesSet.has(name))
+          .map(async (name) => ({ name, info: await stat(join(directory, name)) })),
+      );
+      const files = [...archives, ...logs];
       const token = digest({
         text: JSON.stringify(
           files.map((file) => [file.name, file.info.size, file.info.mtimeMs]),

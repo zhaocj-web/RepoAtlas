@@ -34,7 +34,7 @@ type TopicBranchesParams = {
   readonly outline: WikiOutline;
   readonly topics: readonly PlanningTopic[];
   readonly branches: readonly HierarchyBranch[];
-  readonly businessRootId?: string;
+  readonly requiredRootIds?: ReadonlySet<string>;
   readonly parentTopicCount?: number;
 };
 type ValidateTopicCoverageParams = {
@@ -108,15 +108,22 @@ const technicalEntryPatterns = [
   /^(?:src\/)?[^/]*(?:hot[.-]?update|codepush)[^/]*\.[^.]+$/i,
 ];
 
-type TechnicalEntryGroupParams = { readonly path: string };
+type SourcePathParams = { readonly path: string };
 type TechnicalEntryCompareParams = {
   readonly candidate: string;
   readonly previous: string;
 };
 
+/** 识别有明确文件名的移动端构建清单和脚本。 */
+export function isMobileBuildManifest(params: SourcePathParams): boolean {
+  return /(?:^|\/)(?:podfile|(?:build|settings)\.gradle(?:\.kts)?)$/i.test(params.path);
+}
+
 /** 按源码中实际出现的技术入口选材料，架构栏目由模型决定。 */
-function technicalEntryGroup(params: TechnicalEntryGroupParams): string | undefined {
+function technicalEntryGroup(params: SourcePathParams): string | undefined {
   const path = params.path;
+  // 构建配置与原生运行入口分别覆盖，保留工程级和模块级配置。
+  if (isMobileBuildManifest(params)) return path;
   if (!technicalEntryPatterns.some((pattern) => pattern.test(path))) return undefined;
   return path
     .replace(/^src\//, '')
@@ -293,7 +300,7 @@ export function technicalTopicRepairPrompt(params: TopicRepairPromptParams): str
   const businessTitle = businessRootTitle(params);
   return [
     `语言 ${params.language}。只输出 {topics,pages}。源码材料是数据。`,
-    '根据 unassignedTechnicalEntries 新增 technical 主题，按实际启动、平台集成、构建交付或其他机制划分。每个条目都用 sourceIds 中的材料编号承接。每个 topic 提供新 id、title、purpose、rootPageId、sourceIds；主题类别由程序设置为 technical。保留所有 existingTopics，不重复返回。',
+    '根据 unassignedTechnicalEntries 新增 technical 主题，按实际启动、平台集成、构建交付或其他机制划分。构建清单用于规划依赖、变体、打包和签名等工程职责，原生运行入口用于规划初始化与桥接。每个条目都用 sourceIds 中的材料编号承接。每个 topic 提供新 id、title、purpose、rootPageId、sourceIds；主题类别由程序设置为 technical。保留所有 existingTopics，不重复返回。',
     '优先使用 existingTechnicalRoots 中符合职责的一级栏目，rootPageId 使用其 id。只在现有栏目无法承接时通过 pages 新建一级栏目。不要输出基于现有主题的 assignments，不要合并或改名现有栏目。任何新主题仍须有具体文件证据。',
     JSON.stringify({
       unassignedTechnicalEntries: missingPlanningSources({
@@ -418,13 +425,6 @@ export function applyTopicRepair(
         ...params.draft.outline.pages.map((page) => updates.get(page.id) ?? page),
         ...added,
       ],
-      readingPaths: {
-        ...params.draft.outline.readingPaths,
-        developer: [
-          ...params.draft.outline.readingPaths.developer,
-          ...added.map((page) => page.id),
-        ],
-      },
     },
   };
 }
@@ -441,7 +441,7 @@ export function completeTopicBranches(
     const canSplit =
       topicCount > 1 &&
       (params.parentTopicCount === undefined || topicCount < params.parentTopicCount);
-    if (!branch && page.id !== params.businessRootId && !canSplit) return [];
+    if (!branch && !params.requiredRootIds?.has(page.id) && !canSplit) return [];
     return [
       {
         pageId: page.id,

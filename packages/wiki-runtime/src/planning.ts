@@ -17,6 +17,7 @@ import {
   hierarchyRootResponseSchema,
   hierarchyRootSchema,
   hierarchyTopicRepairSchema,
+  isMobileBuildManifest,
   matchesHierarchyPrefix,
   missingPlanningSources,
   normalizeHierarchyEvidence,
@@ -692,12 +693,21 @@ export async function planDeepWiki(
     draft = await refineBroadBusinessTopics({ ...params, snapshot, draft });
     topics = normalizePlanningTopics({ snapshot, result: draft });
     outline = draft.outline;
-    const businessRootId = topics.find((topic) => topic.kind === 'business')?.rootPageId;
+    const requiredRootIds = new Set(
+      topics
+        .filter(
+          (topic) =>
+            topic.kind === 'business' ||
+            (topic.kind === 'technical' &&
+              topic.sourcePaths.some((path) => isMobileBuildManifest({ path }))),
+        )
+        .map((topic) => topic.rootPageId),
+    );
     const branches = completeTopicBranches({
       outline,
       topics,
       branches: draft.branches,
-      ...(businessRootId ? { businessRootId } : {}),
+      requiredRootIds,
     });
     progress = {
       version: 4,
@@ -788,7 +798,7 @@ export async function planDeepWiki(
   for (let attempt = 0; attempt < 2; attempt++) {
     params.update({
       job: {
-        message: `逐层规划完成，正在检查目录重叠、遗漏与阅读路线${attempt ? '（修正）' : ''}。`,
+        message: `逐层规划完成，正在检查重复主题、遗漏和父子职责${attempt ? '（修正）' : ''}。`,
       },
     });
     const result = await requestPlanningResult({

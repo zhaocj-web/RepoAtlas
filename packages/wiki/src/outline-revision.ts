@@ -9,7 +9,6 @@ import type {
 import { validateOutline } from './validation.ts';
 
 type DestinationParams = { readonly id: string };
-type ReadingRouteParams = { readonly ids: readonly string[] };
 
 type OutlineRevisionParams = {
   readonly outline: WikiOutline;
@@ -134,23 +133,7 @@ export function applyOutlineRevision(params: OutlineRevisionParams): WikiOutline
           : {}),
       };
     });
-  const routes = params.revision.readingPaths ?? params.outline.readingPaths;
-  const routeIds = new Set(Object.values(routes).flat());
-  if (pages.some((page) => !original.has(page.id) && !routeIds.has(page.id)))
-    throw new Error('新增页面需要纳入至少一条阅读路线。');
-  /** 阅读路线沿用顺序，多个旧页合并后只出现一次。 */
-  function route(params: ReadingRouteParams) {
-    return [...new Set(params.ids.map((id) => destination({ id })))];
-  }
-  const outline = {
-    ...params.outline,
-    pages,
-    readingPaths: {
-      user: route({ ids: routes.user }),
-      developer: route({ ids: routes.developer }),
-      maintainer: route({ ids: routes.maintainer }),
-    },
-  };
+  const outline = { ...params.outline, pages };
   validateOutline({ outline, snapshot: params.snapshot, topicOnly: true });
   return outline;
 }

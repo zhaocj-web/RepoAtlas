@@ -23,7 +23,7 @@ type TechnicalPageParams = {
 // 目录提纲源自 dsh-repowiki（MIT）。类型仅提供候选问题，验收要求来自具体页面计划。
 const templates: Record<PagePlan['type'], PageTemplate> = {
   overview: {
-    suggestedSections: ['项目价值与边界', '核心能力与工作方式', '阅读路线'],
+    suggestedSections: ['项目价值与边界', '核心能力与工作方式'],
     considerations: [],
   },
   quickstart: {

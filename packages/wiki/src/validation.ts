@@ -88,22 +88,16 @@ export function normalizeOutlineNavigation(
   params: NormalizeOutlineNavigationParams,
 ): WikiOutline {
   const ids = new Set(params.outline.pages.map((page) => page.id));
-  const routes = params.outline.readingPaths;
   return {
     ...params.outline,
     pages: params.outline.pages.map((page) => ({
       ...page,
       relatedPageIds: filterPageLinks({ links: page.relatedPageIds, ids, self: page.id }),
     })),
-    readingPaths: {
-      user: filterPageLinks({ links: routes.user, ids }),
-      developer: filterPageLinks({ links: routes.developer, ids }),
-      maintainer: filterPageLinks({ links: routes.maintainer, ids }),
-    },
   };
 }
 
-/** 校验目录层级及阅读路线，拒绝循环、重复标识与无效来源。 */
+/** 校验目录层级和关联页面，拒绝循环、重复标识与无效来源。 */
 export function validateOutline(params: ValidateOutlineParams): void {
   const pages = params.outline.pages;
   const ids = new Set(pages.map((page) => page.id));
@@ -146,10 +140,6 @@ export function validateOutline(params: ValidateOutlineParams): void {
       parent = ancestor.parentId;
     }
     for (const id of seen) checkedAncestors.add(id);
-  }
-  for (const route of Object.values(params.outline.readingPaths)) {
-    if (new Set(route).size !== route.length || route.some((id) => !ids.has(id)))
-      throw new Error('阅读路线引用无效。');
   }
 }
 

@@ -110,13 +110,6 @@ export const outlineSchema = z
     title: z.string(),
     description: z.string(),
     pages: z.array(pagePlanSchema).min(1).readonly(),
-    readingPaths: z
-      .object({
-        user: z.array(z.string()).readonly(),
-        developer: z.array(z.string()).readonly(),
-        maintainer: z.array(z.string()).readonly(),
-      })
-      .readonly(),
   })
   .readonly();
 const topicPagePlanSchema = pagePlanSchema.unwrap().extend({
@@ -330,7 +323,6 @@ export const outlineRevisionSchema = z
     merges: z
       .array(z.object({ fromId: z.string(), intoId: z.string() }).readonly())
       .readonly(),
-    readingPaths: outlineSchema.unwrap().shape.readingPaths.nullable(),
   })
   .readonly();
 export type OutlineRevision = z.infer<typeof outlineRevisionSchema>;
