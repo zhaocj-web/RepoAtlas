@@ -117,6 +117,44 @@ export function sourceCitations(params: SourceCitationsParams): readonly SourceR
     }));
 }
 
+/** 为正文已有且合法的来源编号，供核验者直接选择。 */
+export function numberedReviewCitations(params: SourceCitationsParams) {
+  return sourceCitations(params).map((range, index) => ({
+    ...range,
+    id: `r${index + 1}`,
+  }));
+}
+
+type BindReviewCitationsParams = SourceCitationsParams & {
+  readonly checks: readonly (Omit<CoverageCheck, 'references'> & {
+    readonly citationIds: readonly string[];
+  })[];
+};
+
+/** 将核验编号还原为正文实际可点击的行段，未知编号不能证明通过。 */
+export function bindReviewCitations(
+  params: BindReviewCitationsParams,
+): readonly CoverageCheck[] {
+  const citations = new Map(
+    numberedReviewCitations(params).map((entry) => [entry.id, entry]),
+  );
+  return params.checks.map((check) => {
+    const ids = new Set(check.citationIds);
+    const references = [...ids].flatMap((id) => {
+      const range = citations.get(id);
+      return range
+        ? [{ path: range.path, startLine: range.startLine, endLine: range.endLine }]
+        : [];
+    });
+    return {
+      id: check.id,
+      status: check.status,
+      reason: check.reason,
+      references: references.length === ids.size ? references : [],
+    };
+  });
+}
+
 /** 程序检查每项结论是否有正文中可点击、范围合法的证据；语义由独立核验判断。 */
 export function coverageIssues(params: CoverageIssuesParams): readonly string[] {
   const issues: string[] = [];

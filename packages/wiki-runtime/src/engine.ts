@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   topicOutlineSchema,
   outlineRevisionSchema,
@@ -18,12 +18,13 @@ import {
   sameDiagramProse,
   cardDraftSchema,
   bindCardEvidence,
+  bindReviewCitations,
   numberedSources,
   reviewSchema,
   articleReviewSchema,
-  evidenceReviewSchema,
+  evidenceReviewResponseSchema,
   sourceSelectionSchema,
-  writingBriefSchema,
+  normalizeWritingBrief,
   writingPreparationSchema,
   writingBriefPrompt,
   validateWritingBrief,
@@ -619,12 +620,19 @@ export class WikiEngine {
   private async repairPlanning(params: ReviewOutlineParams): Promise<WikiOutline> {
     const job = this.options.store.read(params).job;
     if (!job?.planningIssues?.length) return params.outline;
-    const attempts = job.planRepairCount ?? 0;
-    if (attempts >= 2)
-      throw new Error(
-        '目录校准已达到本任务两轮上限，仍有未解决的规划问题；已保留问题与检查点。',
-      );
     const issues = job.planningIssues;
+    const repairCounts = new Map(Object.entries(job.planningRepairCounts ?? {}));
+    const exhausted = issues.filter((item) => (repairCounts.get(item.pageId) ?? 0) >= 2);
+    if (exhausted.length) {
+      const titles = exhausted.map(
+        (item) =>
+          params.outline.pages.find((page) => page.id === item.pageId)?.title ??
+          item.pageId,
+      );
+      throw new Error(
+        `以下页面已完成两轮目录校准，仍有未解决的职责问题：${titles.join('、')}。已保留问题与检查点。`,
+      );
+    }
     const sources = selectEvidence({
       sources: params.snapshot.sources,
       ranges: issues.flatMap((item) => item.issues.flatMap((issue) => issue.references)),
@@ -645,8 +653,7 @@ export class WikiEngine {
       root: params.root,
       job: {
         status: 'plan',
-        planRepairCount: attempts + 1,
-        message: `根据源码校准 ${issues.length} 个页面的职责（第 ${attempts + 1} 轮）。`,
+        message: `根据源码校准 ${issues.length} 个页面的职责。`,
       },
     });
     const revision = await this.request({
@@ -681,6 +688,7 @@ export class WikiEngine {
           JSON.stringify(pageContext({ outline, page: after }))
       )
         throw new Error(`目录校准未解决页面“${before.title}”的范围问题，已保留检查点。`);
+      repairCounts.set(issue.pageId, (repairCounts.get(issue.pageId) ?? 0) + 1);
     }
     params.signal.throwIfAborted();
     this.options.store.change({
@@ -708,6 +716,7 @@ export class WikiEngine {
               preparations: state.job.pagePreparations ?? [],
             }),
             planningIssues: [],
+            planningRepairCounts: Object.fromEntries(repairCounts),
             currentPages: [],
             status: 'pages',
             updatedAt: new Date().toISOString(),
@@ -753,7 +762,7 @@ export class WikiEngine {
       if (
         params.signal.aborted ||
         !(error instanceof Error) ||
-        !error.message.startsWith('模型返回')
+        !(error instanceof z.ZodError || error.message.startsWith('模型返回'))
       )
         throw error;
     }
@@ -842,7 +851,8 @@ export class WikiEngine {
       return { brief, sources };
     }
     let validationIssue: string | null = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let attemptLimit = 3;
+    for (let attempt = 0; attempt < attemptLimit; attempt++) {
       params.signal.throwIfAborted();
       this.options.store.change({
         root: params.root,
@@ -852,39 +862,52 @@ export class WikiEngine {
         },
         change: (state) => state,
       });
-      const result: z.infer<typeof writingPreparationSchema> = await this.request({
-        schema: writingPreparationSchema,
-        prompt: writingBriefPrompt({
-          page: params.plan,
-          settings: params.settings,
-          context: pageContext({ outline: params.outline, page: params.plan }),
-          sources,
-          availableRanges: params.availableRanges,
-          sections: params.sections,
-          validationIssue,
-        }),
-        model: params.planner,
-        timeoutMs: params.settings.pageTimeoutMs,
-        signal: params.signal,
-      });
+      let result: z.infer<typeof writingPreparationSchema>;
+      try {
+        result = await this.request({
+          schema: writingPreparationSchema,
+          prompt: writingBriefPrompt({
+            page: params.plan,
+            settings: params.settings,
+            context: pageContext({ outline: params.outline, page: params.plan }),
+            sources,
+            availableRanges: params.availableRanges,
+            sections: params.sections,
+            validationIssue,
+          }),
+          model: params.planner,
+          timeoutMs: params.settings.pageTimeoutMs,
+          signal: params.signal,
+        });
+      } catch (error) {
+        if (params.signal.aborted || !(error instanceof z.ZodError)) throw error;
+        validationIssue = error.message.slice(0, 1000);
+        continue;
+      }
       if (result.planIssues.length) {
         const error = new PagePlanError({ issues: result.planIssues, sources });
         if (error.issues.length) throw error;
         throw new Error('写作任务的规划反馈缺少已读取的源码证据。');
       }
-      if (result.missingRanges.length) {
-        const ranges = result.missingRanges;
-        if (
-          ranges.some(
-            (range) =>
-              range.endLine < range.startLine ||
-              range.endLine - range.startLine >= 120 ||
-              !includesEvidenceRange({ sources: params.repairSources, range }),
-          )
-        )
-          throw new Error('写作任务请求的证据超出冻结范围或单段读取预算。');
-        if (ranges.every((range) => includesEvidenceRange({ sources, range })))
-          throw new Error('写作任务重复请求已读证据，已保留检查点。');
+      const requestedRanges = result.missingRanges.filter(
+        (range) =>
+          range.endLine < range.startLine || !includesEvidenceRange({ sources, range }),
+      );
+      if (requestedRanges.length) {
+        const invalidRanges = requestedRanges.filter(
+          (range) =>
+            range.endLine < range.startLine ||
+            range.endLine - range.startLine >= 120 ||
+            !includesEvidenceRange({ sources: params.repairSources, range }),
+        );
+        const ranges = requestedRanges.filter((range) => !invalidRanges.includes(range));
+        const invalidFeedback = invalidRanges.length
+          ? `这些行段超出可补读范围或单段 120 行预算：${JSON.stringify(invalidRanges)}。请从 availableRanges 选择有界行段。`
+          : '';
+        if (!ranges.length) {
+          validationIssue = `${invalidFeedback}已读行段直接用于编写任务，missingRanges 只填写新增且必需的证据。`;
+          continue;
+        }
         const previousSize = sources.reduce(
           (total, source) => total + source.text.length,
           0,
@@ -908,6 +931,9 @@ export class WikiEngine {
         const missingRanges = ranges.filter(
           (range) => !includesEvidenceRange({ sources, range }),
         );
+        const loaded = ranges.length - missingRanges.length;
+        // 最后一轮若取得新材料，留一次机会让模型实际用到它。
+        if (attempt === 2 && loaded > 0) attemptLimit = 4;
         const currentSize = sources.reduce(
           (total, source) => total + source.text.length,
           0,
@@ -915,19 +941,44 @@ export class WikiEngine {
         this.options.store.change({
           root: params.root,
           event: {
-            level: missingRanges.length ? 'warning' : 'info',
-            message: `写作任务补读：${params.plan.title}，材料 ${previousSize} → ${currentSize} 字符，${ranges.length - missingRanges.length}/${ranges.length} 段已装入。`,
+            level: invalidRanges.length || missingRanges.length ? 'warning' : 'info',
+            message: `写作任务补读：${params.plan.title}，材料 ${previousSize} → ${currentSize} 字符，${loaded}/${ranges.length} 段已装入。${invalidRanges.length ? `已退回 ${invalidRanges.length} 个越界行段。` : ''}`,
           },
           change: (state) => state,
         });
-        validationIssue = missingRanges.length
-          ? `材料预算为 81920 字符，本轮未装入以下行段：${JSON.stringify(missingRanges)}。sources 才是本轮实际可读材料。请将必要补读缩小到关键符号或分支，不要重复请求整个宽泛区间；不能把未装入的内容当作已读证据。职责过宽时通过 planIssues 反馈，不能通过省略关键问题完成计划。`
-          : '已优先装入请求行段和已证实任务的引用，并按预算压缩早先的宽泛上下文。以本轮 sources 为准核对证据，返回覆盖所有正式章节的完整写作任务。';
+        validationIssue =
+          invalidFeedback +
+          (missingRanges.length
+            ? `材料预算为 81920 字符，本轮未装入以下行段：${JSON.stringify(missingRanges)}。sources 才是本轮实际可读材料。请将必要补读缩小到关键符号或分支，不要重复请求整个宽泛区间；不能把未装入的内容当作已读证据。职责过宽时通过 planIssues 反馈，不能通过省略关键问题完成计划。`
+            : '已优先装入请求行段和已证实任务的引用，并按预算压缩早先的宽泛上下文。以本轮 sources 为准核对证据，返回覆盖所有正式章节的完整写作任务。');
         continue;
       }
       let brief: WritingBrief;
       try {
-        brief = writingBriefSchema.parse({ sections: result.sections });
+        brief = normalizeWritingBrief({ sections: result.sections });
+        const references = brief.sections.flatMap((section) =>
+          section.tasks.flatMap((task) => task.references),
+        );
+        const unread = references.filter(
+          (range) => !includesEvidenceRange({ sources, range }),
+        );
+        if (
+          unread.length &&
+          unread.every(
+            (range) =>
+              range.endLine >= range.startLine &&
+              range.endLine - range.startLine < 120 &&
+              includesEvidenceRange({ sources: params.repairSources, range }),
+          )
+        ) {
+          sources = selectEvidence({
+            sources: params.repairSources,
+            existing: sources,
+            ranges: unread,
+            targets: [],
+            priorityRanges: references,
+          });
+        }
         validateWritingBrief({ page: params.plan, brief, sources });
       } catch (error) {
         if (!(error instanceof Error)) throw error;
@@ -943,12 +994,21 @@ export class WikiEngine {
           endLine: source.endLine,
         })),
       };
+      const normalizedFormats = brief.sections.reduce(
+        (total, section, sectionIndex) =>
+          total +
+          section.tasks.filter(
+            (task, taskIndex) =>
+              task.format !== result.sections[sectionIndex]?.tasks[taskIndex]?.format,
+          ).length,
+        0,
+      );
       params.signal.throwIfAborted();
       this.options.store.change({
         root: params.root,
         event: {
           level: 'info',
-          message: `已保存 ${brief.sections.reduce((total, section) => total + section.tasks.length, 0)} 项详细写作任务：${params.plan.title}`,
+          message: `已保存 ${brief.sections.reduce((total, section) => total + section.tasks.length, 0)} 项详细写作任务：${params.plan.title}${normalizedFormats ? `，已转换 ${normalizedFormats} 项展示格式` : ''}`,
         },
         change: (state) => {
           if (
@@ -1130,7 +1190,7 @@ export class WikiEngine {
           break;
         }
         const sections =
-          params.checkpoint || revision === 2
+          revision === 2
             ? edits.edits
             : edits.edits.map((edit) => ({
                 ...edit,
@@ -1207,8 +1267,18 @@ export class WikiEngine {
         timeoutMs: params.settings.pageTimeoutMs,
         signal: params.signal,
       };
-      const review = technical
-        ? await this.request({ ...reviewRequest, schema: evidenceReviewSchema })
+      const response = technical
+        ? await this.request({ ...reviewRequest, schema: evidenceReviewResponseSchema })
+        : null;
+      const review = response
+        ? {
+            ...response,
+            coverage: bindReviewCitations({
+              checks: response.coverage,
+              content: draft.content,
+              sources,
+            }),
+          }
         : {
             ...(await this.request({ ...reviewRequest, schema: articleReviewSchema })),
             missingEvidence: [],

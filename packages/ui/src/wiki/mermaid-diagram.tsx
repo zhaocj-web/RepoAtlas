@@ -45,6 +45,8 @@ export function MermaidDiagram(props: MermaidDiagramProps) {
           theme,
           startOnLoad: false,
           securityLevel: 'strict',
+          // SVG 文本按图表尺寸布局，避免嵌入的 HTML 标签被宿主页面裁切。
+          htmlLabels: false,
           suppressErrorRendering: true,
           maxTextSize: 30000,
         });

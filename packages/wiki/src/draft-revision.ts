@@ -19,17 +19,19 @@ const fenceMarker = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const sourceLabel =
   /^( {0,3}>)[ \t]*(\*\*(?:小节来源|图表来源|示例来源|Section sources|Figure sources|Example sources)\*\*)[ \t]*[:：]?[ \t]*(.*)$/i;
 const sourceItem = /^ {0,3}>[ \t]*(?:[-*+][ \t]+)?(.*)$/;
+const plainSourceRange = /(?<!`)`([^`\r\n]+):(\d+)-(\d+)`(?!`)/g;
 
 /** 只提取由源码引用和分隔符组成的一行，保留含正文的 Markdown。 */
 function sourceItems(params: DraftSectionsParams): string[] | null {
-  const citations = findSourceCitations(params);
+  const normalized = params.content.replace(plainSourceRange, '`$1:L$2-L$3`');
+  const citations = findSourceCitations({ content: normalized });
   let cursor = 0;
   const remaining: string[] = [];
   for (const citation of citations) {
-    remaining.push(params.content.slice(cursor, citation.offset));
+    remaining.push(normalized.slice(cursor, citation.offset));
     cursor = citation.offset + citation.text.length;
   }
-  remaining.push(params.content.slice(cursor));
+  remaining.push(normalized.slice(cursor));
   return /^[\s,，、·;；]*$/.test(remaining.join(''))
     ? citations.map((citation) => citation.text)
     : null;

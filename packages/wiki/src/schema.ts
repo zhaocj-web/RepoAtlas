@@ -81,6 +81,9 @@ const pageTypeSchema = z.enum([
   'extension',
 ]);
 
+/** 单页选取代表性来源，完整主题范围由目录规划记录。 */
+export const pageRelatedPathLimit = 24;
+
 export const pagePlanSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
@@ -91,7 +94,7 @@ export const pagePlanSchema = z
     type: pageTypeSchema,
     parentId: z.string().nullable(),
     sections: z.array(z.string()).min(1).readonly(),
-    relatedPaths: z.array(z.string()).min(1).max(24).readonly(),
+    relatedPaths: z.array(z.string()).min(1).max(pageRelatedPathLimit).readonly(),
     relatedPageIds: z.array(z.string()).readonly(),
     delegatedTopics: z
       .array(
@@ -190,6 +193,18 @@ const planningTopicDraftSchema = planningTopicSchema
       .readonly(),
   })
   .readonly();
+export const businessTopicRefinementSchema = z
+  .object({
+    topics: z
+      .array(
+        planningTopicDraftSchema
+          .unwrap()
+          .omit({ kind: true, rootPageId: true })
+          .readonly(),
+      )
+      .readonly(),
+  })
+  .readonly();
 export const hierarchyRootSchema = z
   .object({
     outline: evidenceOutlineSchema,
@@ -255,6 +270,16 @@ export const hierarchyTopicRepairSchema = z
     pages: z.array(evidencePagePlanSchema).readonly(),
   })
   .readonly();
+/** 技术入口单独补齐，模型只描述新增主题及其真实来源。 */
+export const technicalTopicRepairSchema = hierarchyTopicRepairSchema
+  .unwrap()
+  .omit({ assignments: true })
+  .extend({
+    topics: z
+      .array(planningTopicDraftSchema.unwrap().omit({ kind: true }).readonly())
+      .readonly(),
+  })
+  .readonly();
 export const hierarchyExpansionSchema = z
   .object({
     parent: evidencePagePlanSchema,
@@ -267,13 +292,35 @@ export const hierarchyExpansionSchema = z
 /** 分支草案可从已给出的读者问题和章节补全遗漏的职责。 */
 const hierarchyPageResponseSchema = evidencePagePlanSchema
   .unwrap()
-  .extend({ scope: evidencePagePlanSchema.unwrap().shape.scope.optional() })
-  .readonly();
+  .omit({ id: true, parentId: true })
+  .extend({
+    scope: evidencePagePlanSchema.unwrap().shape.scope.optional(),
+    relatedPaths: z.array(z.string()).readonly(),
+  });
 export const hierarchyExpansionResponseSchema = hierarchyExpansionSchema
   .unwrap()
   .extend({
-    parent: hierarchyPageResponseSchema,
-    children: z.array(hierarchyPageResponseSchema).readonly(),
+    parent: hierarchyPageResponseSchema.readonly(),
+    children: z
+      .array(
+        hierarchyPageResponseSchema
+          .extend({ id: evidencePagePlanSchema.unwrap().shape.id })
+          .readonly(),
+      )
+      .readonly(),
+    coverage: z
+      .array(
+        z
+          .object({
+            topicId: z.string(),
+            pages: z
+              .array(z.object({ pageId: z.string(), sourcePath: z.string() }).readonly())
+              .min(1)
+              .readonly(),
+          })
+          .readonly(),
+      )
+      .readonly(),
   })
   .readonly();
 /** 目录修订统一描述增补、职责修改与合并，允许无需调整。 */
@@ -393,11 +440,13 @@ const planningIssueSchema = z
   .readonly();
 export type PlanningIssue = z.infer<typeof planningIssueSchema>;
 
+export const writingFormatSchema = z.enum(['prose', 'example', 'table', 'diagram']);
+
 const sectionBriefSchema = z
   .object({
     heading: z.string().min(1),
     focus: z.string().min(1).max(400),
-    format: z.enum(['prose', 'example', 'table', 'diagram']),
+    format: writingFormatSchema,
   })
   .readonly();
 export type SectionBrief = z.infer<typeof sectionBriefSchema>;
@@ -415,7 +464,7 @@ const writingTaskSchema = z
   .object({
     title: z.string().min(1).max(160),
     instruction: z.string().min(1).max(1200),
-    format: z.enum(['prose', 'example', 'table', 'diagram']),
+    format: writingFormatSchema,
     references: z.array(sourceRangeSchema).min(1).max(6).readonly(),
   })
   .readonly();
@@ -440,7 +489,22 @@ export type WritingBrief = z.infer<typeof writingBriefSchema>;
 /** 材料不够时先申请冻结行段，不能把未经核对的要求交给写作者。 */
 export const writingPreparationSchema = z
   .object({
-    sections: z.array(writingSectionSchema.readonly()).readonly(),
+    sections: z
+      .array(
+        writingSectionSchema
+          .extend({
+            tasks: z
+              .array(
+                writingTaskSchema
+                  .unwrap()
+                  .extend({ format: z.string().min(1).max(120) })
+                  .readonly(),
+              )
+              .readonly(),
+          })
+          .readonly(),
+      )
+      .readonly(),
     missingRanges: z.array(sourceRangeSchema).max(12).readonly(),
     planIssues: z.array(planIssueSchema).max(6).readonly(),
   })
@@ -459,7 +523,7 @@ const coverageCheckSchema = z
     id: z.string().min(1).max(80),
     status: z.enum(['covered', 'missing', 'unsupported']),
     reason: z.string().max(320),
-    references: z.array(sourceRangeSchema).max(6).readonly(),
+    references: z.array(sourceRangeSchema).readonly(),
   })
   .readonly();
 export type CoverageCheck = z.infer<typeof coverageCheckSchema>;
@@ -473,6 +537,21 @@ export const evidenceReviewSchema = reviewSchema
     diagramOnly: z.boolean(),
     coverage: z.array(coverageCheckSchema).readonly(),
     planIssues: z.array(planIssueSchema).max(6).readonly(),
+  })
+  .readonly();
+/** 模型选择正文来源编号，落盘仍保存实际文件和行段。 */
+export const evidenceReviewResponseSchema = evidenceReviewSchema
+  .unwrap()
+  .extend({
+    coverage: z
+      .array(
+        coverageCheckSchema
+          .unwrap()
+          .omit({ references: true })
+          .extend({ citationIds: z.array(z.string().regex(/^r[1-9]\d*$/)).readonly() })
+          .readonly(),
+      )
+      .readonly(),
   })
   .readonly();
 export const pageSchema = z
@@ -543,7 +622,10 @@ export const jobSchema = z
     currentPages: z.array(z.string()).readonly(),
     attemptedHead: z.string().nullable(),
     planningIssues: z.array(planningIssueSchema).readonly().optional(),
-    planRepairCount: z.number().int().nonnegative().optional(),
+    planningRepairCounts: z
+      .record(z.string(), z.number().int().positive())
+      .readonly()
+      .optional(),
     outlineReview: z
       .object({ nextGroup: z.number().int().nonnegative(), complete: z.boolean() })
       .readonly()

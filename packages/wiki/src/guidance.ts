@@ -1,6 +1,6 @@
 /** Adapted from dsh-repowiki v0.7.21 (MIT). See THIRD_PARTY_NOTICES.md. */
 export const mermaidGuidance =
-  '不要虚构。支持 flowchart、sequenceDiagram、stateDiagram-v2 等有效图类型。仅在图能解释关系、状态或交互时使用有效 Mermaid 围栏，不设数量配额。简单构建顺序用步骤和产物表，只有交互次序或并发值得解释时使用时序图。标签简短，用业务/概念语言命名节点，每图解释一个问题；图前说明问题、图后解释关键关系。不要重复 Host 自动生成的代码结构图。';
+  '使用有效 Mermaid 围栏。按实际问题选择图：依赖、产物去向或带判断的过程用 flowchart，跨组件调用与返回用 sequenceDiagram，有明确进入条件和终态的生命周期用 stateDiagram-v2。只有线性顺序时用步骤或表。不同章节可以分别画依赖、交互与失败路径，每张图解释一个问题，避免重复表达同一关系，不设数量配额。图前说明问题，图后指出值得关注的关系。节点用简短的业务或技术概念命名，所有关系都须有源码依据。';
 
 /** 写作和复核按同一组规则辨认源码中的实际执行关系。 */
 export const flowEvidenceGuidance =

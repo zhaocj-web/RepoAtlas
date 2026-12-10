@@ -60,8 +60,14 @@ function modelFailure(params: FailureParams): Error {
     return new Error('DSH 模型输出达到上限，请调整所选模型。');
   if (finish?.kind === 'error') {
     const code = finish.failure?.code;
-    if (code && /AUTH|CREDENTIAL|RATE_LIMIT|QUOTA|FORBIDDEN/.test(code))
-      return new Error('DSH 模型登录、权限或配额异常，请检查宿主模型设置后恢复任务。');
+    if (code && /AUTH|CREDENTIAL|RATE_LIMIT|QUOTA|FORBIDDEN/.test(code)) {
+      const cause = code.includes('QUOTA')
+        ? '供应商配额已用尽'
+        : code.includes('RATE_LIMIT')
+          ? '供应商请求频率受限'
+          : '当前路由的登录凭证或模型权限不可用';
+      return new Error(`DSH 模型登录、权限或配额异常（${cause}）。已保留任务检查点。`);
+    }
     if (code && /CONTEXT|INVALID|NO_ADAPTER|NOT_FOUND/.test(code))
       return new Error(`DSH 拒绝了 Wiki 模型请求（${code}）。`);
   }
