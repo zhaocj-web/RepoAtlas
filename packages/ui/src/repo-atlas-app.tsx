@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { projectSchema, wikiPreferencesSchema } from '@repo-atlas/wiki';
+import { projectSchema, wikiModelSchema, wikiPreferencesSchema } from '@repo-atlas/wiki';
 import type { WikiProject, WikiPreferences } from '@repo-atlas/wiki';
 import { WorkspacePanel } from './workspaces/workspace-panel.tsx';
 import type { WorkspacePanelState } from './workspaces/workspace-panel.tsx';
@@ -54,6 +54,14 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
 
   const call = props.call;
 
+  /** 设置面板打开时按需读取宿主目录。 */
+  const loadModels = useCallback(async () => {
+    const result = z
+      .object({ models: z.array(wikiModelSchema) })
+      .parse(await call({ name: 'wiki_models', args: {} }));
+    return result.models;
+  }, [call]);
+
   useEffect(() => {
     if (!root || !props.connected) return;
     let disposed = false;
@@ -92,16 +100,28 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     setMessage(null);
     try {
       if (params.action === 'save') {
+        const draft = wikiPreferencesSchema.parse({
+          ...settings,
+          exclude: settings.exclude.map((rule) => rule.trim()).filter(Boolean),
+        });
+        const saved = new Map(
+          Object.entries(wikiPreferencesSchema.parse(project?.settings ?? {})),
+        );
+        const changed = Object.fromEntries(
+          Object.entries(draft).filter(
+            ([key, value]) => JSON.stringify(saved.get(key)) !== JSON.stringify(value),
+          ),
+        );
         const result = z.object({ project: projectSchema }).parse(
           await call({
             name: 'wiki_settings',
-            args: { root, settings: wikiPreferencesSchema.parse(settings) },
+            args: { root, settings: changed },
           }),
         );
         if (activeRoot.current !== root) return;
         setProject(result.project);
         setSettings(wikiPreferencesSchema.parse(result.project.settings));
-        setMessage('阅读设置已保存。');
+        setMessage('Wiki 设置已保存。');
       } else if (params.action === 'cleanupPreview' || params.action === 'cleanup') {
         const result = cleanupSchema.parse(
           await call({
@@ -191,6 +211,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
           }}
           project={project}
           settings={settings}
+          loadModels={loadModels}
           busy={busy || !props.connected}
           dirty={
             JSON.stringify(settings) !==

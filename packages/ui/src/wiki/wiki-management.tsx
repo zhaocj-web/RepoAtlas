@@ -1,82 +1,102 @@
+import { useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
+import { WikiSettingsForm } from './wiki-settings.tsx';
+import { AtlasIcon } from '../atlas-icon.tsx';
 
 type WikiManagementProps = Pick<
   WikiPanelProps,
-  'project' | 'settings' | 'busy' | 'cleanup' | 'onAction' | 'onChange'
+  'project' | 'settings' | 'loadModels' | 'busy' | 'cleanup' | 'onAction' | 'onChange'
 >;
-const retentionFields = [
-  { key: 'keepJobs', label: '至少保留历史记录数', max: 1000 },
-  { key: 'keepRevisions', label: '至少保留 Wiki 版本数', max: 100 },
-  { key: 'olderThanDays', label: '可清理数据的最小天数', max: 3650 },
+type ManagementSection = 'task' | 'general' | 'advanced';
+const sections = [
+  { id: 'task', label: '生成任务', icon: 'book' },
+  { id: 'general', label: '生成设置', icon: 'settings' },
+  { id: 'advanced', label: '高级设置', icon: 'menu' },
 ] as const;
 
-/** 说明 Wiki 查阅方式，管理手动导出和历史保留设置。 */
+/** 管理弹窗沿用原有的分类布局，切换分类只改变显示内容。 */
 export function WikiManagement(props: WikiManagementProps) {
+  const [section, setSection] = useState<ManagementSection>('task');
   return (
-    <div className="management-content">
-      <section aria-label="AI 查阅 Wiki">
-        <h2>AI 查阅 Wiki</h2>
-        <p className="secondary">
-          对话中的 AI 可按需查看目录、阅读文章和知识卡片，并查看引用的源码快照。 Wiki
-          是已保存的资料；需要确认当前行为时，仍应核对现有源码。
-        </p>
-      </section>
-      <section aria-label="导出与历史">
-        <h2>导出与历史</h2>
-        <button
-          type="button"
-          disabled={props.busy || !props.project.manifest}
-          onClick={() => props.onAction({ action: 'export' })}
-        >
-          导出已发布 Wiki
-        </button>
-        <details className="cleanup">
-          <summary>历史版本</summary>
-          {retentionFields.map((field) => (
-            <label className="setting-row" key={field.key}>
-              <span>{field.label}</span>
-              <span className="setting-control">
-                <input
-                  type="number"
-                  min={1}
-                  max={field.max}
-                  value={props.settings[field.key]}
-                  disabled={props.busy}
-                  onChange={(event) => {
-                    const value = event.target.valueAsNumber;
-                    if (Number.isFinite(value))
-                      props.onChange({
-                        settings: { ...props.settings, [field.key]: value },
-                      });
-                  }}
-                />
-              </span>
-            </label>
-          ))}
+    <div className="wiki-management">
+      <nav className="management-nav" aria-label="管理分类">
+        {sections.map((item) => (
           <button
+            key={item.id}
             type="button"
-            disabled={props.busy}
-            onClick={() => props.onAction({ action: 'cleanupPreview' })}
+            aria-current={section === item.id ? 'page' : undefined}
+            onClick={() => setSection(item.id)}
           >
-            检查可清理数据
+            <AtlasIcon name={item.icon} />
+            {item.label}
           </button>
-          {props.cleanup && (
-            <div className="cleanup-preview" role="status">
-              <span>
-                {props.cleanup.count} 个历史文件 · {Math.ceil(props.cleanup.bytes / 1024)}{' '}
-                KiB
-              </span>
-              <button
-                type="button"
-                disabled={props.busy || props.cleanup.count === 0}
-                onClick={() => props.onAction({ action: 'cleanup' })}
-              >
-                确认清理这些文件
+        ))}
+      </nav>
+      <div className="management-content">
+        {section === 'task' ? (
+          <section aria-label="生成任务">
+            <h2>生成任务</h2>
+            <div className="generation-actions">
+              <button type="button" className="primary-button" disabled>
+                {props.project.manifest || props.project.job?.pages.length
+                  ? '重新生成 Wiki'
+                  : '开始生成 Wiki'}
               </button>
+              {props.project.manifest && (
+                <button
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => props.onAction({ action: 'export' })}
+                >
+                  导出 Markdown
+                </button>
+              )}
+              <p className="secondary">生成流程尚未接入，可先保存生成设置。</p>
             </div>
-          )}
-        </details>
-      </section>
+            <h2>AI 查阅 Wiki</h2>
+            <p className="secondary">
+              对话中的 AI 可按需查看目录、文章、知识卡片和对应的源码快照。
+            </p>
+          </section>
+        ) : (
+          <>
+            <WikiSettingsForm
+              section={section}
+              settings={props.settings}
+              loadModels={props.loadModels}
+              busy={props.busy}
+              onChange={props.onChange}
+            />
+            {section === 'advanced' && (
+              <details className="cleanup">
+                <summary>本地数据</summary>
+                <button
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => props.onAction({ action: 'cleanupPreview' })}
+                >
+                  检查可清理数据
+                </button>
+                {props.cleanup && (
+                  <div className="cleanup-preview" role="status">
+                    <span>
+                      {props.cleanup.count} 个历史文件 ·{' '}
+                      {Math.ceil(props.cleanup.bytes / 1024)} KiB
+                    </span>
+                    <button
+                      type="button"
+                      disabled={props.busy || props.cleanup.count === 0}
+                      onClick={() => props.onAction({ action: 'cleanup' })}
+                    >
+                      确认清理这些文件
+                    </button>
+                  </div>
+                )}
+              </details>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { WikiProject, WikiPreferences } from '@repo-atlas/wiki';
+import type { WikiModel, WikiProject, WikiPreferences } from '@repo-atlas/wiki';
 export type WikiAction = 'save' | 'export' | 'cleanupPreview' | 'cleanup';
 /** 公共管理内容交给对应插件承载，不依赖具体弹窗实现。 */
 export type RenderManagementParams = {
@@ -16,6 +16,7 @@ export type WikiPanelProps = {
   readonly onBack: () => void;
   readonly project: WikiProject;
   readonly settings: WikiPreferences;
+  readonly loadModels: () => Promise<readonly WikiModel[]>;
   readonly busy: boolean;
   readonly dirty: boolean;
   readonly message: string | null;

@@ -67,6 +67,7 @@ export function WikiPanel(props: WikiPanelProps) {
           selected={selected}
           onSelect={(params) => setSelected(params.id)}
           onSource={props.onSource}
+          onManage={() => setManageOpen(true)}
         />
       </div>
       {props.renderManagement({
@@ -99,6 +100,7 @@ export function WikiPanel(props: WikiPanelProps) {
           <WikiManagement
             project={props.project}
             settings={props.settings}
+            loadModels={props.loadModels}
             busy={props.busy}
             cleanup={props.cleanup}
             onAction={props.onAction}

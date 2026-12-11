@@ -1,5 +1,19 @@
 import { z } from 'zod';
 
+/** 宿主模型目录提供的保存标识和显示名称。 */
+export const wikiModelSchema = z
+  .object({
+    model: z.string().min(1),
+    displayName: z.string().min(1),
+    defaultReasoningEffort: z.string().optional(),
+    supportedReasoningEfforts: z
+      .array(z.object({ reasoningEffort: z.string() }))
+      .readonly()
+      .optional(),
+  })
+  .readonly();
+export type WikiModel = z.infer<typeof wikiModelSchema>;
+
 /**
  * 两端共用的 Wiki 数据契约：Zod 在运行时校验数据，底部的 z.infer 同步推导 TS 类型。
  * 本文件只定义结构、默认值与字段约束；数据库读写、文件访问及引用核验由运行时处理。
@@ -7,23 +21,74 @@ import { z } from 'zod';
  * readonly 约束解析结果的修改；嵌套对象和集合分别声明，不代表任意深度的冻结。
  */
 
-/** 当前允许修改的阅读与历史偏好；缺失字段使用默认值，未声明字段不进入解析结果。 */
-export const wikiPreferencesSchema = z.object({
-  // 清理时分别保留的旧任务记录和发布版本数量，并非达到数量后自动删除。
-  keepJobs: z.number().int().min(1).max(1000).default(20),
-  keepRevisions: z.number().int().min(1).max(100).default(3),
-  // 超出保留数量的记录还需超过此天数，才进入清理候选。
-  olderThanDays: z.number().int().min(1).max(3650).default(30),
-});
-
-/** 保留旧数据中的其他字段；旧自动引用开关仅作为历史字段保留，不再控制行为。 */
-export const settingsSchema = wikiPreferencesSchema
-  .extend({
-    // 保留已保存 Wiki 的语言信息，手动导出时也用于确定语言目录。
-    language: z.enum(['zh', 'en']).default('zh'),
+const modelSelection = z
+  .object({
+    model: z.string().trim().min(1),
+    reasoningEffort: z.string().nullable(),
+    displayName: z.string().min(1).optional(),
   })
   .passthrough()
-  .readonly();
+  .readonly()
+  .nullable();
+
+/** 生成偏好只在设置中读写，历史保留参数仍供本地数据管理使用。 */
+const preferenceFields = {
+  language: z.enum(['zh', 'en']),
+  granularity: z.enum(['standard', 'deep']),
+  model: modelSelection,
+  autoUpdate: z.boolean(),
+  autoExport: z.boolean(),
+  agentReference: z.boolean(),
+  collaboration: z.enum(['single', 'collaborative']),
+  concurrency: z.number().int().min(1).max(3),
+  roles: z
+    .object({
+      planner: modelSelection,
+      writer: modelSelection,
+      verifier: modelSelection,
+    })
+    .passthrough()
+    .readonly(),
+  exclude: z.array(z.string().trim().min(1).max(200)).max(200).readonly(),
+  pageTimeoutMs: z.number().int().min(5000).max(3600000),
+  plannerAttemptTimeoutMs: z.number().int().min(60000).max(1800000),
+  totalTimeoutMs: z.number().int().min(10000).max(7200000),
+  agentJobTimeoutMs: z.number().int().min(60000).max(7200000),
+  stalledMinutes: z.number().int().min(1).max(240),
+  // 清理时分别保留的旧任务记录和发布版本数量，并非达到数量后自动删除。
+  keepJobs: z.number().int().min(1).max(1000),
+  keepRevisions: z.number().int().min(1).max(100),
+  // 超出保留数量的记录还需超过此天数，才进入清理候选。
+  olderThanDays: z.number().int().min(1).max(3650),
+};
+
+/** 设置调用只更新明确提交的字段。 */
+export const wikiPreferencesPatchSchema = z.object(preferenceFields).partial();
+
+/** 读取没有完整设置的历史项目时补上默认值。 */
+export const wikiPreferencesSchema = z.object({
+  language: preferenceFields.language.default('zh'),
+  granularity: preferenceFields.granularity.default('deep'),
+  model: preferenceFields.model.default(null),
+  autoUpdate: preferenceFields.autoUpdate.default(false),
+  autoExport: preferenceFields.autoExport.default(false),
+  agentReference: preferenceFields.agentReference.default(true),
+  collaboration: preferenceFields.collaboration.default('collaborative'),
+  concurrency: preferenceFields.concurrency.default(2),
+  roles: preferenceFields.roles.default({ planner: null, writer: null, verifier: null }),
+  exclude: preferenceFields.exclude.default([]),
+  pageTimeoutMs: preferenceFields.pageTimeoutMs.default(600000),
+  plannerAttemptTimeoutMs: preferenceFields.plannerAttemptTimeoutMs.default(600000),
+  totalTimeoutMs: preferenceFields.totalTimeoutMs.default(1800000),
+  agentJobTimeoutMs: preferenceFields.agentJobTimeoutMs.default(7200000),
+  stalledMinutes: preferenceFields.stalledMinutes.default(30),
+  keepJobs: preferenceFields.keepJobs.default(20),
+  keepRevisions: preferenceFields.keepRevisions.default(3),
+  olderThanDays: preferenceFields.olderThanDays.default(30),
+});
+
+/** 保存偏好时兼容旧数据中的其他字段。 */
+export const settingsSchema = wikiPreferencesSchema.passthrough().readonly();
 
 /** 单个目录节点；只校验字段格式，不在这里检查 ID 唯一性、父节点存在性或循环关系。 */
 const directoryPageSchema = z

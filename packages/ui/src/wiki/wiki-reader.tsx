@@ -21,6 +21,7 @@ type WikiReaderProps = {
   readonly selected: string;
   readonly onSelect: (params: SelectPageParams) => void;
   readonly onSource: WikiPanelProps['onSource'];
+  readonly onManage: () => void;
 };
 type ContentParams = { readonly content: string };
 type WikiCodeBlockProps = ExtraProps & { readonly children?: ReactNode };
@@ -304,6 +305,11 @@ export function WikiReader(props: WikiReaderProps) {
             <div className="wiki-empty">
               <AtlasIcon name="book" size={40} />
               <h1>{pages.length ? '请选择左侧文档' : '还没有 Wiki 文档'}</h1>
+              {pages.length === 0 && (
+                <button type="button" className="primary-button" onClick={props.onManage}>
+                  生成 Wiki
+                </button>
+              )}
             </div>
           ) : (
             <>

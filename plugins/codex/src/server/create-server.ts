@@ -12,6 +12,8 @@ import { registerWiki } from '../wiki/register-wiki.ts';
 export type CreateServerParams = {
   readonly databasePath: string;
   readonly directory: string;
+  readonly executable: string;
+  readonly codexHome: string;
 };
 
 const listWorkspacesInput = z.object({
@@ -80,8 +82,7 @@ export function createServer(params: CreateServerParams): McpServer {
   registerPanel({ server, readWorkspaces: () => listWorkspaces({}) });
   const store = registerWiki({
     server,
-    databasePath,
-    directory: params.directory,
+    ...params,
   });
   server.server.onclose = () => store.close();
   return server;

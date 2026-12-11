@@ -1,6 +1,6 @@
 {
   "name": "dsh-repo-atlas",
-  "version": "0.2.56",
+  "version": "0.2.60",
   "description": "RepoAtlas workspace and saved Wiki browser for DeepSeek Harness.",
   "private": true,
   "type": "module",
@@ -35,6 +35,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.0.5",
     "@deepseek-ai/dsh-client-connection": "0.2.1-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.2",
     "@deepseek-ai/dsh-tools": "0.2.1-rc.2",
     "@deepseek-ai/dsh-workspace": "0.2.1-rc.2",
     "@types/react": "^19.3.3"

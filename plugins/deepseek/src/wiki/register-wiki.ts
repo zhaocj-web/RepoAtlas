@@ -6,6 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import type { WikiOperation } from '@repo-atlas/wiki-runtime';
+import { listDeepSeekModels } from './list-models.ts';
 import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.ts';
 
 type RegisterWikiParams = { readonly context: Context };
@@ -90,7 +91,12 @@ export function registerWiki(params: RegisterWikiParams): void {
   }
 
   const store = new WikiStore({ directory });
-  const operations = createWikiOperations({ store, registeredRoots, host: 'DSH' });
+  const operations = createWikiOperations({
+    store,
+    registeredRoots,
+    host: 'DSH',
+    listModels: () => listDeepSeekModels({ context }),
+  });
   const rpc = new Map<string, WikiOperation['execute']>();
   rpc.set('repo-atlas.list_workspaces', async () => ({ ...readWorkspaces() }));
   for (const operation of operations) {

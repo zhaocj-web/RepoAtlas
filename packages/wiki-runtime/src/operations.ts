@@ -1,11 +1,13 @@
 import { realpath, readdir, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import type { WikiProject } from '@repo-atlas/wiki';
+import type { WikiModel, WikiProject } from '@repo-atlas/wiki';
 import {
   listWikiPages,
   readWikiPage,
   selectWikiRecord,
+  settingsSchema,
+  wikiPreferencesPatchSchema,
   wikiPreferencesSchema,
 } from '@repo-atlas/wiki';
 import { readWikiSource } from './source-reader.ts';
@@ -32,10 +34,7 @@ function view(params: ViewParams): WikiProject {
   const manifest = params.state.manifest;
   return {
     root: params.state.root,
-    settings: {
-      language: params.state.settings.language,
-      ...wikiPreferencesSchema.parse(params.state.settings),
-    },
+    settings: wikiPreferencesSchema.parse(params.state.settings),
     job: job
       ? {
           id: job.id,
@@ -64,6 +63,7 @@ type WikiOperationsParams = {
   readonly store: WikiStore;
   readonly registeredRoots: () => Promise<readonly string[]>;
   readonly host: string;
+  readonly listModels: () => Promise<readonly WikiModel[]>;
 };
 
 /** 把共用 Wiki 操作交给宿主桥接，校验输入和当前登记根目录。 */
@@ -89,6 +89,13 @@ export function createWikiOperations(
     });
   }
 
+  register({
+    name: 'wiki_models',
+    title: '读取宿主模型列表',
+    schema: z.object({}),
+    readOnly: true,
+    execute: async () => ({ models: await params.listModels() }),
+  });
   register({
     name: 'wiki_list',
     title: '列出 Wiki 目录',
@@ -131,15 +138,15 @@ export function createWikiOperations(
   });
   register({
     name: 'wiki_settings',
-    title: '保存 Wiki 阅读设置',
-    schema: z.object({ ...rootInput.shape, settings: wikiPreferencesSchema }),
+    title: '保存 Wiki 设置',
+    schema: z.object({ ...rootInput.shape, settings: wikiPreferencesPatchSchema }),
     readOnly: false,
     execute: async (input) => {
       const state = store.change({
         root: await root(input),
         change: (current) => ({
           ...current,
-          settings: { ...current.settings, ...input.settings },
+          settings: settingsSchema.parse({ ...current.settings, ...input.settings }),
         }),
       });
       return { project: view({ state }) };

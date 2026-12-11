@@ -2,12 +2,13 @@ import { realpath } from 'node:fs/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
 import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import { readCodexWorkspaces } from '../workspaces/read-workspaces.ts';
+import { listCodexModels } from './list-models.ts';
+import type { ListModelsParams } from './list-models.ts';
 
 export type RegisterWikiParams = {
   readonly server: McpServer;
   readonly databasePath: string;
-  readonly directory: string;
-};
+} & ListModelsParams;
 /** 注册 Wiki 工具；所有项目读取和写入严格限定到 Codex 已登记根目录。 */
 export function registerWiki(params: RegisterWikiParams): WikiStore {
   const server = params.server;
@@ -24,7 +25,12 @@ export function registerWiki(params: RegisterWikiParams): WikiStore {
     );
     return paths.flatMap((path) => (path.status === 'fulfilled' ? [path.value] : []));
   }
-  const operations = createWikiOperations({ store, registeredRoots, host: 'Codex' });
+  const operations = createWikiOperations({
+    store,
+    registeredRoots,
+    host: 'Codex',
+    listModels: () => listCodexModels(params),
+  });
   for (const operation of operations) {
     server.registerTool(
       operation.name,

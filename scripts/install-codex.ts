@@ -67,10 +67,13 @@ async function installCodex(): Promise<void> {
   ]) {
     await cp(new URL(file, source), new URL(file, destination), { recursive: true });
   }
-  const executable = process.env.REPO_ATLAS_CODEX_EXECUTABLE || 'codex';
+  const executable =
+    process.env.REPO_ATLAS_CODEX_EXECUTABLE ||
+    execFileSync('which', ['codex'], { encoding: 'utf8' }).trim();
   await writeFile(
     new URL('dist/runtime-config.json', destination),
     JSON.stringify({
+      executable,
       ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}),
       ...(process.env.REPO_ATLAS_WIKI_DATA_DIR
         ? { directory: process.env.REPO_ATLAS_WIKI_DATA_DIR }

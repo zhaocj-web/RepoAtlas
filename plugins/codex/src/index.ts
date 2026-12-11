@@ -11,6 +11,7 @@ async function main(): Promise<void> {
     directory?: string | undefined;
     databasePath?: string | undefined;
     codexHome?: string | undefined;
+    executable?: string | undefined;
   } = {};
   try {
     installed = z
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
         directory: z.string().optional(),
         databasePath: z.string().optional(),
         codexHome: z.string().optional(),
+        executable: z.string().optional(),
       })
       .parse(
         JSON.parse(
@@ -43,7 +45,9 @@ async function main(): Promise<void> {
   }
 
   if (!isAbsolute(directory)) throw new Error('Wiki data directory must be absolute');
-  const server = createServer({ databasePath, directory });
+  const executable =
+    process.env.REPO_ATLAS_CODEX_EXECUTABLE || installed.executable || 'codex';
+  const server = createServer({ databasePath, directory, codexHome, executable });
   await server.connect(new StdioServerTransport());
 }
 
