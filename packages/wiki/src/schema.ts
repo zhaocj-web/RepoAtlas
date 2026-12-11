@@ -1,30 +1,45 @@
 import { z } from 'zod';
 
-/** 只编辑仍在使用的阅读与历史偏好。 */
+/**
+ * 两端共用的 Wiki 数据契约：Zod 在运行时校验数据，底部的 z.infer 同步推导 TS 类型。
+ * 本文件只定义结构、默认值与字段约束；数据库读写、文件访问及引用核验由运行时处理。
+ * 兼容历史记录的对象使用 passthrough 保留额外字段，但不会校验这些额外字段的内容。
+ * readonly 约束解析结果的修改；嵌套对象和集合分别声明，不代表任意深度的冻结。
+ */
+
+/** 当前允许修改的阅读与历史偏好；缺失字段使用默认值，未声明字段不进入解析结果。 */
 export const wikiPreferencesSchema = z.object({
+  // 控制 Agent 是否可使用已核验卡片；开启后仍需通过来源检查。
   agentReference: z.boolean().default(true),
+  // 清理时分别保留的旧任务记录和发布版本数量，并非达到数量后自动删除。
   keepJobs: z.number().int().min(1).max(1000).default(20),
   keepRevisions: z.number().int().min(1).max(100).default(3),
+  // 超出保留数量的记录还需超过此天数，才进入清理候选。
   olderThanDays: z.number().int().min(1).max(3650).default(30),
 });
 
 /** 保留旧数据中的其他字段，保存阅读偏好时不会删除历史配置。 */
 export const settingsSchema = wikiPreferencesSchema
   .extend({
+    // 保留已保存 Wiki 的语言信息，手动导出时也用于确定语言目录。
     language: z.enum(['zh', 'en']).default('zh'),
   })
   .passthrough()
   .readonly();
 
+/** 单个目录节点；只校验字段格式，不在这里检查 ID 唯一性、父节点存在性或循环关系。 */
 const directoryPageSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
     title: z.string(),
+    // null 表示一级页面，其他值关联父页面的 id。
     parentId: z.string().nullable(),
     summary: z.string().optional(),
   })
   .passthrough()
   .readonly();
+
+/** 整份 Wiki 的目录说明；pages 用平铺列表保存节点，由 parentId 表达层级。 */
 const outlineSchema = z
   .object({
     title: z.string(),
@@ -34,25 +49,34 @@ const outlineSchema = z
   .passthrough()
   .readonly();
 
+/** 源码定位范围；行号从 1 开始，路径安全与起止顺序由读取逻辑另行检查。 */
 const sourceRangeSchema = z.object({
   path: z.string(),
   startLine: z.number().int().positive(),
   endLine: z.number().int().positive(),
 });
+
+/** 保存时的源码片段；阅读引用使用该快照，自动引用另行核对当前文件是否变化。 */
 const sourceSchema = sourceRangeSchema
   .extend({
     text: z.string(),
+    // 保存的内容哈希用于与当前源码比对，本契约只检查它是字符串。
     hash: z.string(),
+    // 标记材料被截断，避免把有限片段当作完整源码。
     truncated: z.boolean(),
   })
   .passthrough()
   .readonly();
+
+/** 一份 Wiki 对应的源码材料集合；页面状态返回时可省略材料内容，按需读取。 */
 const snapshotSchema = z
   .object({
     sources: z.array(sourceSchema).readonly(),
   })
   .passthrough()
   .readonly();
+
+/** 可检索、可引用的知识卡片；关键词用于匹配问题，证据记录引用位置与原文摘录。 */
 const cardSchema = z
   .object({
     summary: z.string(),
@@ -63,21 +87,32 @@ const cardSchema = z
   })
   .passthrough()
   .readonly();
+
+/** 已保存的文档正文及核验结果；结构校验通过不代表正文或证据已经核实。 */
 const pageSchema = z
   .object({
+    // 与目录使用同一节点结构，保留页面标识和所属层级。
     plan: directoryPageSchema,
     content: z.string(),
+    // 文档已知的覆盖边界，与核验发现的 issues 分开保存。
     limitations: z.array(z.string()).readonly(),
+    // 未产出卡片时为 null，文档仍可阅读。
     card: cardSchema.nullable(),
+    // 沿用已保存的核验标记；parse 不会重新执行内容核验。
     verified: z.boolean(),
     issues: z.array(z.string()).readonly(),
   })
   .passthrough()
   .readonly();
+
+/** 已发布版本的完整数据，供阅读、来源追溯和手动导出使用。 */
 const manifestSchema = z
   .object({
+    // Wiki 发布版本标识，不要求等于 Git 提交号。
     revision: z.string(),
+    // 沿用历史字符串格式，此处不额外验证日期格式。
     createdAt: z.string(),
+    // 保存该版本自身的配置，与项目当前可调整的阅读偏好区分。
     settings: settingsSchema,
     outline: outlineSchema,
     pages: z.array(pageSchema).readonly(),
@@ -86,31 +121,38 @@ const manifestSchema = z
   .passthrough()
   .readonly();
 
-/** 旧任务只作为可阅读的已保存文档与来源处理。 */
+/** 兼容旧生成任务留下的文档与来源；保留数据用于阅读，不表示当前仍支持执行任务。 */
 const savedWikiSchema = z
   .object({
     id: z.string(),
     createdAt: z.string(),
     pages: z.array(pageSchema).readonly(),
+    // 旧记录或面向页面的精简响应允许暂不携带快照和目录。
     snapshot: snapshotSchema.nullable(),
     outline: outlineSchema.nullable(),
+    // 兼容旧版保存的不同目录阶段，字段可以不存在。
     directoryTree: outlineSchema.optional(),
     directoryPreview: outlineSchema.optional(),
   })
   .passthrough()
   .readonly();
 
+/** 按工作区根目录存储的 Wiki 档案；持久层在读取及保存时用它校验整体结构。 */
 export const projectSchema = z
   .object({
+    // 这里只校验字符串；是否属于当前宿主已登记根目录由操作入口检查。
     root: z.string(),
     settings: settingsSchema,
+    // 沿用旧字段名；job 保存旧任务文档，manifest 保存已发布版本，二者均可为空。
     job: savedWikiSchema.nullable(),
     manifest: manifestSchema.nullable(),
+    // 最近收到引用 Hook 的时间；null 表示尚未记录，不等于用户已信任 Hook。
     hookLastSeenAt: z.string().nullable(),
   })
   .passthrough()
   .readonly();
 
+// 从解析后的结构推导类型，默认值和只读约束随 Schema 同步，避免手写类型发生偏差。
 export type WikiSettings = z.infer<typeof settingsSchema>;
 export type WikiPreferences = z.infer<typeof wikiPreferencesSchema>;
 export type PagePlan = z.infer<typeof directoryPageSchema>;
