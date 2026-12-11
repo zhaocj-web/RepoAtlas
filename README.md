@@ -1,7 +1,7 @@
 # RepoAtlas
 
 当前实现 Codex 与 DeepSeek Harness（DSH）的本机工作区读取。各端独立打包。
-Codex 和 DSH 均提供左侧 RepoAtlas 入口、只读工作区列表及已保存 Wiki 的阅读、管理和自动引用。两端共用 React 界面，各自接入宿主工作区和插件存储。
+Codex 和 DSH 均提供左侧 RepoAtlas 入口、只读工作区列表及已保存 Wiki 的阅读、管理和工具查阅。两端共用 React 界面，各自接入宿主工作区和插件存储。
 
 DeepSeek 原生插件的安装、接口范围和兼容说明见 [DeepSeek 插件说明](./plugins/deepseek/README.md)。
 下文的 MCP 与数据库说明仅适用于 Codex。
@@ -57,7 +57,7 @@ DSH 直接读取宿主登记工作区。默认从以下目录读取 Wiki `DSH_HO
 不要让宿主调用到 PATH 中较旧的 Node.js。
 
 构建产物包含共享核心与 MCP 依赖。复制插件进行本地分发时只需保留
-`plugin.json`、`mcp.json`、`.codex-plugin/`、`.mcp.json`、`hooks/`、`THIRD_PARTY_NOTICES.md` 和 `dist/`；
+`plugin.json`、`mcp.json`、`.codex-plugin/`、`.mcp.json`、`THIRD_PARTY_NOTICES.md` 和 `dist/`；
 运行时不需要本仓库、pnpm 或 node_modules。兼容声明用于旧版 Codex，不代表支持 Claude。
 
 ## 数据与范围
@@ -132,11 +132,22 @@ Codex 侧栏的浅色、深色图标放在 `plugins/codex/src/assets/`，由 esb
 
 ## 阅读项目 Wiki
 
-在工作区列表选择根目录并点击 **打开 Wiki**。可以搜索和阅读已保存的文档、查看 Markdown 和知识卡片，并从行号链接打开对应的源码快照。管理弹窗提供引用开关、手动导出和历史保留设置。导出使用已发布版本，先检查项目中的同名文件是否有人工修改。
+在工作区列表选择根目录并点击 **打开 Wiki**。可以搜索和阅读已保存的文档、查看 Markdown 和知识卡片，并从行号链接打开对应的源码快照。管理弹窗说明 AI 查阅方式，并提供手动导出和历史保留设置。导出使用已发布版本，先检查项目中的同名文件是否有人工修改。
 
 本地版本清理先预览，再按所选范围执行。默认至少保留 20 份历史记录和 3 个版本，且只清理超过 30 天的数据。
 
-自动引用使用插件自带 `UserPromptSubmit` Hook。安装后到 **Codex 设置 → Hooks** 审阅 RepoAtlas（CLI 可用 `/hooks`）。未信任时宿主不会执行；页面会显示是否收到过 Hook。引用只使用当前根目录匹配、已核验且来源未变化的卡片，最多 4 张、6000 字符，不读取聊天记录，不调用模型。更换插件脚本后需重新审阅。
+AI 通过只读工具自行选择要查阅的 Wiki，不再按用户问题匹配关键词或自动附加资料：
+
+1. 调用 `list_workspaces` 确认已登记的项目根目录。
+2. 调用 `wiki_list({ root })` 查看目录、页面 ID、可读状态和核验标记。
+3. 自行选择页面，调用 `wiki_read({ root, pageId, source, recordId })` 读取完整正文和知识卡片。
+4. 需要追溯来源时，将返回的 `sourceRequest` 与 `path`、`startLine`、`endLine` 一起传给 `wiki_source`，读取同一记录的源码快照。
+
+`source` 可选 `published`（已发布）或 `saved`（已保存文档）；省略时目录和正文工具与阅读界面一样，选择已发布版本或更新的已保存文档。`wiki_list` 的 `availableRecords` 列出可选记录。建议把目录返回的 `source`、`recordId` 带到后续读取，记录变化时会明确报错。目录项的 `readable: false` 表示尚无正文。
+
+工具不按关键词挑选卡片，不限制为 4 张或 6000 字符。页面返回保存时的核验状态、问题和局限；这不代表当前源码仍相同。源码快照单次最多读取 251 行，可分段查阅。未保存 Wiki 时目录返回 `empty`，未登记根目录、无效页面或失效记录返回错误。
+
+Codex 不再安装 `UserPromptSubmit` Hook，DSH 不再监听用户消息注入 Wiki。升级后重新加载 Codex 插件，并完整退出和重新打开 DSH。历史数据中的旧引用设置可以保留，但不再生效。
 
 新增环境变量：
 
@@ -147,6 +158,6 @@ Codex 侧栏的浅色、深色图标放在 `plugins/codex/src/assets/`，由 esb
 
 `pnpm install:codex` 在启动时加载根目录 `.env`（系统环境优先），把必要的运行路径写入本机安装副本 `dist/runtime-config.json`；不复制 `.env` 或凭证。运行时环境变量优先于安装副本配置。插件运行期间不搜索开发仓库 `.env`。
 
-共享纯逻辑位于 `packages/wiki`，共享界面位于 `packages/ui/src/wiki`，Codex 读取和 Hook 位于 `plugins/codex/src/wiki`。
+共享纯逻辑位于 `packages/wiki`，共享界面位于 `packages/ui/src/wiki`，Codex 工具注册位于 `plugins/codex/src/wiki`。
 
-界面参考 dsh-repowiki 的阅读布局：顶部「Wiki / 知识卡片 / 管理」，Wiki 内提供可收起目录、搜索以及「文档 / Markdown」切换；正文中的行号引用可打开源码快照。管理页提供引用和历史设置。Codex 适配层与 DSH 保持独立。
+界面参考 dsh-repowiki 的阅读布局：顶部「Wiki / 知识卡片 / 管理」，Wiki 内提供可收起目录、搜索以及「文档 / Markdown」切换；正文中的行号引用可打开源码快照。管理页提供查阅说明和历史设置。Codex 适配层与 DSH 保持独立。

@@ -9,8 +9,6 @@ import { z } from 'zod';
 
 /** 当前允许修改的阅读与历史偏好；缺失字段使用默认值，未声明字段不进入解析结果。 */
 export const wikiPreferencesSchema = z.object({
-  // 控制 Agent 是否可使用已核验卡片；开启后仍需通过来源检查。
-  agentReference: z.boolean().default(true),
   // 清理时分别保留的旧任务记录和发布版本数量，并非达到数量后自动删除。
   keepJobs: z.number().int().min(1).max(1000).default(20),
   keepRevisions: z.number().int().min(1).max(100).default(3),
@@ -18,7 +16,7 @@ export const wikiPreferencesSchema = z.object({
   olderThanDays: z.number().int().min(1).max(3650).default(30),
 });
 
-/** 保留旧数据中的其他字段，保存阅读偏好时不会删除历史配置。 */
+/** 保留旧数据中的其他字段；旧自动引用开关仅作为历史字段保留，不再控制行为。 */
 export const settingsSchema = wikiPreferencesSchema
   .extend({
     // 保留已保存 Wiki 的语言信息，手动导出时也用于确定语言目录。
@@ -56,11 +54,11 @@ const sourceRangeSchema = z.object({
   endLine: z.number().int().positive(),
 });
 
-/** 保存时的源码片段；阅读引用使用该快照，自动引用另行核对当前文件是否变化。 */
+/** 保存时的源码片段；按需阅读引用使用该快照，不代表当前文件内容。 */
 const sourceSchema = sourceRangeSchema
   .extend({
     text: z.string(),
-    // 保存的内容哈希用于与当前源码比对，本契约只检查它是字符串。
+    // 保留来源内容哈希供追溯；读取快照不核对当前文件，本契约只检查它是字符串。
     hash: z.string(),
     // 标记材料被截断，避免把有限片段当作完整源码。
     truncated: z.boolean(),
@@ -146,8 +144,6 @@ export const projectSchema = z
     // 沿用旧字段名；job 保存旧任务文档，manifest 保存已发布版本，二者均可为空。
     job: savedWikiSchema.nullable(),
     manifest: manifestSchema.nullable(),
-    // 最近收到引用 Hook 的时间；null 表示尚未记录，不等于用户已信任 Hook。
-    hookLastSeenAt: z.string().nullable(),
   })
   .passthrough()
   .readonly();

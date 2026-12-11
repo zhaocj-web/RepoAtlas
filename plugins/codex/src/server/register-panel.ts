@@ -39,7 +39,7 @@ export function registerPanel(params: RegisterPanelParams): void {
     {
       title: 'RepoAtlas',
       description:
-        '从左侧导航打开 RepoAtlas，展示 Codex 工作区，并配置、生成和阅读项目 Wiki。',
+        '从左侧导航打开 RepoAtlas，展示 Codex 工作区，并阅读和管理已保存的项目 Wiki。',
       inputSchema: {},
       annotations: {
         readOnlyHint: true,

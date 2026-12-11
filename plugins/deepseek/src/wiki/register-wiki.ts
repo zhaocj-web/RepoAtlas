@@ -6,7 +6,6 @@ import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import type { WikiOperation } from '@repo-atlas/wiki-runtime';
-import { registerReference } from './reference.ts';
 import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.ts';
 
 type RegisterWikiParams = { readonly context: Context };
@@ -98,7 +97,10 @@ export function registerWiki(params: RegisterWikiParams): void {
     rpc.set(`repo-atlas.${operation.name}`, operation.execute);
     context.tools.register({
       name: `repo_atlas_${operation.name}`,
-      description: operation.title,
+      description: (operation.description ?? operation.title).replaceAll(
+        /\bwiki_(list|read|source)\b/g,
+        'repo_atlas_wiki_$1',
+      ),
       parameters: z.toJSONSchema(operation.schema, { io: 'input' }),
       output: {
         schema: { type: 'object' },
@@ -123,6 +125,5 @@ export function registerWiki(params: RegisterWikiParams): void {
       });
     }
   });
-  registerReference({ context, store, registeredRoots });
   context.effect(() => () => store.close());
 }

@@ -97,7 +97,6 @@ export function WikiPanel(props: WikiPanelProps) {
         ),
         children: (
           <WikiManagement
-            referenceHint={props.referenceHint}
             project={props.project}
             settings={props.settings}
             busy={props.busy}

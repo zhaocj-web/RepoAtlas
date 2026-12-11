@@ -87,7 +87,6 @@ export function apply(params: ClientContext): void {
         <style>{`${styles}\n${wikiStyles}\n${modalStyles}\n.repo-atlas { --atlas-height: 100%; }`}</style>
         <RepoAtlasApp
           host="DSH"
-          referenceHint="启用后，DSH 当前工作区的对话可引用已核验知识卡片。"
           call={call}
           renderManagement={(params) => createElement(Modal, params)}
           state={state}

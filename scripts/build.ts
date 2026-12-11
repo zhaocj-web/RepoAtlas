@@ -39,7 +39,7 @@ async function buildCodexPlugin(): Promise<void> {
   await writeFile('plugins/codex/dist/package.json', '{"type":"module"}\n');
 }
 
-/** 产出 DSH 独立 Host + Client 包，使用宿主 React 和已登录模型服务。 */
+/** 产出 DSH 独立 Host + Client 包，使用宿主 React 和工具服务。 */
 async function buildDeepSeekPlugin(): Promise<void> {
   const directory = 'plugins/deepseek/dist';
   await build({
@@ -138,3 +138,15 @@ await Promise.all(
     'plugins/codex/dist/plugin/dist',
   ].map((directory) => rm(`${directory}/skills`, { recursive: true, force: true })),
 );
+// TypeScript 增量编译不会删除旧模块，避免已移除的自动引用入口残留在分发目录。
+await Promise.all(
+  [
+    'packages/wiki/dist/reference-context',
+    'packages/wiki-runtime/dist/reference',
+    'plugins/codex/lib/wiki/reference-hook',
+    'plugins/deepseek/lib/wiki/reference',
+  ].flatMap((path) =>
+    ['.js', '.d.ts'].map((extension) => rm(`${path}${extension}`, { force: true })),
+  ),
+);
+await rm('plugins/codex/dist/plugin/hooks', { recursive: true, force: true });

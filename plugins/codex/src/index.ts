@@ -4,7 +4,6 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createServer } from './server/create-server.ts';
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { referenceHook } from './wiki/reference-hook.ts';
 
 /** 唯一启动入口：读取环境配置并启动 MCP 服务，供 Codex 调用工作区工具。 */
 async function main(): Promise<void> {
@@ -44,14 +43,6 @@ async function main(): Promise<void> {
   }
 
   if (!isAbsolute(directory)) throw new Error('Wiki data directory must be absolute');
-  if (process.argv.includes('--reference')) {
-    try {
-      await referenceHook({ directory });
-    } catch {
-      /* 引用失败不阻塞用户消息，也不注入旧数据。 */
-    }
-    return;
-  }
   const server = createServer({ databasePath, directory });
   await server.connect(new StdioServerTransport());
 }

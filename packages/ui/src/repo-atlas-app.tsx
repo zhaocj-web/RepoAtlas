@@ -11,7 +11,6 @@ type RepoAtlasAppProps = {
   readonly call: (params: CallParams) => Promise<unknown>;
   readonly renderManagement: WikiPanelProps['renderManagement'];
   readonly host: string;
-  readonly referenceHint?: string | undefined;
   readonly state: WorkspacePanelState;
   readonly connected: boolean;
   readonly onRefresh: () => void;
@@ -185,7 +184,6 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
       ) : (
         <WikiPanel
           key={root}
-          referenceHint={props.referenceHint}
           renderManagement={props.renderManagement}
           onBack={() => {
             activeRoot.current = '';

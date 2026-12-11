@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -56,13 +56,14 @@ async function installCodex(): Promise<void> {
   const source = new URL('plugins/codex/', root);
   const destination = new URL('dist/plugin/', source);
   await mkdir(new URL('dist/', destination), { recursive: true });
+  // 本机安装副本可能保留旧 Hook，升级时移除自动注入入口。
+  await rm(new URL('hooks/', destination), { recursive: true, force: true });
   for (const file of [
     'plugin.json',
     '.codex-plugin',
     'dist/index.js',
     'dist/package.json',
     'dist/workspaces.html',
-    'hooks',
   ]) {
     await cp(new URL(file, source), new URL(file, destination), { recursive: true });
   }
@@ -78,27 +79,6 @@ async function installCodex(): Promise<void> {
         ? { databasePath: process.env.REPO_ATLAS_CODEX_STATE_DB }
         : {}),
     }),
-  );
-  const hook = {
-    description: 'RepoAtlas Wiki 自动引用',
-    hooks: {
-      UserPromptSubmit: [
-        {
-          hooks: [
-            {
-              type: 'command',
-              command: `'${process.execPath.replaceAll("'", "'\\''")}' "${'${PLUGIN_ROOT}'}/dist/index.js" --reference`,
-              timeout: 5,
-              additionalContextLimit: 2500,
-            },
-          ],
-        },
-      ],
-    },
-  };
-  await writeFile(
-    new URL('hooks/hooks.json', destination),
-    `${JSON.stringify(hook, null, 2)}\n`,
   );
   await cp(
     new URL('THIRD_PARTY_NOTICES.md', root),

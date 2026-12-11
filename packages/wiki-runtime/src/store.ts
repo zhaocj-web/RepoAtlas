@@ -8,7 +8,7 @@ type StoreParams = { readonly directory: string };
 type RootParams = { readonly root: string };
 type ChangeParams = RootParams & { readonly change: (state: WikiProject) => WikiProject };
 
-/** 读取插件私有数据，事务保存阅读偏好及引用状态。 */
+/** 读取插件私有数据，事务保存阅读偏好。 */
 export class WikiStore {
   private readonly database: DatabaseSync;
   readonly directory: string;
@@ -23,7 +23,7 @@ export class WikiStore {
     );
   }
 
-  /** 插件卸载或引用 Hook 退出时关闭自身的数据库连接。 */
+  /** 插件卸载时关闭自身的数据库连接。 */
   close(): void {
     this.database.close();
   }
@@ -39,13 +39,12 @@ export class WikiStore {
         settings: settingsSchema.parse({}),
         job: null,
         manifest: null,
-        hookLastSeenAt: null,
       };
     if (typeof row.data !== 'string') throw new Error('Wiki 数据格式错误。');
     return projectSchema.parse(JSON.parse(row.data));
   }
 
-  /** 并发的阅读偏好和引用状态更新不会覆盖彼此。 */
+  /** 事务内读取最新档案，避免并发保存覆盖已有配置。 */
   change(params: ChangeParams): WikiProject {
     this.database.exec('BEGIN IMMEDIATE');
     try {

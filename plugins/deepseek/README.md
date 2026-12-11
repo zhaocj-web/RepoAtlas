@@ -1,6 +1,6 @@
 # RepoAtlas · DeepSeek Harness
 
-DeepSeek Harness（DSH）版 RepoAtlas 提供左侧入口、工作区列表和已保存 Wiki 的阅读、导出与引用。
+DeepSeek Harness（DSH）版 RepoAtlas 提供左侧入口、工作区列表和已保存 Wiki 的阅读、导出与工具查阅。
 
 ## 构建与安装
 
@@ -19,7 +19,7 @@ dsh --profile web
 
 ## 工具与数据范围
 
-工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_status`、`repo_atlas_wiki_source`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_export` 和 `repo_atlas_wiki_cleanup`。Wiki 操作每次核对当前 DSH 登记的真实根目录。
+工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_list`、`repo_atlas_wiki_read`、`repo_atlas_wiki_status`、`repo_atlas_wiki_source`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_export` 和 `repo_atlas_wiki_cleanup`。Wiki 操作每次核对当前 DSH 登记的真实根目录。
 
 工作区列表遵循以下规则。
 
@@ -41,7 +41,7 @@ DSH 工具返回的规范化数据保留这些状态；参数非法与取消调�
 实现依据本机 DSH CLI `0.2.2-rc.5` 搭载的服务契约：
 `@deepseek-ai/cordis 4.0.5`、`@deepseek-ai/dsh-tools 0.2.1-rc.2`、
 `@deepseek-ai/dsh-workspace 0.2.1-rc.2`。
-侧栏和页面使用宿主客户端槽位。自动引用只处理当前对话本步直接提交的消息，取用当前工作区的已核验卡片。开发依赖提供宿主类型，客户端使用宿主提供的 React。
+侧栏和页面使用宿主客户端槽位。AI 先调用 `repo_atlas_wiki_list` 查看目录，再自行选择页面调用 `repo_atlas_wiki_read`，必要时调用 `repo_atlas_wiki_source` 读取源码快照。后续读取沿用目录返回的 `source` 和 `recordId`，避免混用记录。工具返回完整页面、知识卡片和保存时的核验状态，不会匹配用户消息关键词或自动注入资料，也不会把历史核验结果当作当前源码已确认。开发依赖提供宿主类型，客户端使用宿主提供的 React。
 DSH 仍在快速迭代，升级后应重新验证原生接口。
 
 参考：[官方项目](https://github.com/deepseek-ai/deepseek-harness)、

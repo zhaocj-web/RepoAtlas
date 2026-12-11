@@ -30,6 +30,7 @@ export function registerWiki(params: RegisterWikiParams): WikiStore {
       operation.name,
       {
         title: operation.title,
+        description: operation.description ?? operation.title,
         inputSchema: operation.schema,
         annotations: {
           readOnlyHint: operation.readOnly,

@@ -2,7 +2,7 @@ import type { WikiPanelProps } from './types.ts';
 
 type WikiManagementProps = Pick<
   WikiPanelProps,
-  'referenceHint' | 'project' | 'settings' | 'busy' | 'cleanup' | 'onAction' | 'onChange'
+  'project' | 'settings' | 'busy' | 'cleanup' | 'onAction' | 'onChange'
 >;
 const retentionFields = [
   { key: 'keepJobs', label: '至少保留历史记录数', max: 1000 },
@@ -10,35 +10,16 @@ const retentionFields = [
   { key: 'olderThanDays', label: '可清理数据的最小天数', max: 3650 },
 ] as const;
 
-/** 管理现有 Wiki 的自动引用、手动导出和历史保留设置。 */
+/** 说明 Wiki 查阅方式，管理手动导出和历史保留设置。 */
 export function WikiManagement(props: WikiManagementProps) {
   return (
     <div className="management-content">
-      <section className="wiki-settings" aria-label="Wiki 阅读设置">
-        <h2>阅读设置</h2>
-        <fieldset disabled={props.busy}>
-          <legend>自动引用</legend>
-          <label className="setting-row">
-            <span>在对话中引用已核验的知识卡片</span>
-            <input
-              className="switch"
-              type="checkbox"
-              role="switch"
-              checked={props.settings.agentReference}
-              onChange={(event) =>
-                props.onChange({
-                  settings: { ...props.settings, agentReference: event.target.checked },
-                })
-              }
-            />
-          </label>
-          {props.referenceHint && <p className="secondary">{props.referenceHint}</p>}
-          {props.project.hookLastSeenAt && (
-            <p className="secondary">
-              最近收到引用请求 {new Date(props.project.hookLastSeenAt).toLocaleString()}
-            </p>
-          )}
-        </fieldset>
+      <section aria-label="AI 查阅 Wiki">
+        <h2>AI 查阅 Wiki</h2>
+        <p className="secondary">
+          对话中的 AI 可按需查看目录、阅读文章和知识卡片，并查看引用的源码快照。 Wiki
+          是已保存的资料；需要确认当前行为时，仍应核对现有源码。
+        </p>
       </section>
       <section aria-label="导出与历史">
         <h2>导出与历史</h2>
