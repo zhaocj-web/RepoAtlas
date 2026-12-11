@@ -1,5 +1,14 @@
 # 安装验证记录
 
+## AI 主动查阅 Wiki（2026-12-11）
+
+- 两端新增 `wiki_list` / `wiki_read`（DSH 带 `repo_atlas_` 前缀），由 AI 查看目录、选择页面并读取正文与卡片；源码快照读取支持相同的 `source`、`recordId`。删除关键词匹配、Codex Hook、DSH 消息拦截和自动引用设置。历史 Wiki 内容及旧配置字段保留。
+- `pnpm check`、文档格式检查与 `git diff --check` 通过。两端构建产物不再包含原引用注入逻辑，Codex 新安装包没有 `hooks` 目录。
+- Codex `0.3.138` 通过本地 marketplace 安装。启动真实 Codex App Server，使用临时线程连接已安装插件；宿主发现 `wiki_list`、`wiki_read` 和 `wiki_source`，`toolsError: null`。通过宿主工具调用对当前 RepoAtlas 根目录列出 35 项目录，选择「系统架构」读取 8756 字正文，并读取同一记录中的 11 行源码快照。页面保留 `verified: false`，明确返回 `freshness: not_checked`。失效记录 ID 与未登记 `/tmp` 根目录均返回错误。
+- DSH `0.2.56` 构建到 desktop profile 既有本地安装链接。实际侧栏可进入 RepoAtlas，RN 原有 10 篇文档可阅读；管理弹窗显示「AI 查阅 Wiki」说明及导出/历史入口，自动引用开关已移除。
+- DSH 完整重启尚未确认：尝试宿主退出菜单后，界面控制出现超时和用户改变应用状态提示，进程检查仍见原 PID。因此本轮 DSH 仅确认页面更新，尚未确认旧消息拦截器退出及宿主新工具调用。需完整退出并重开后继续验证。当前 Codex 桌面聊天也需重载插件才能取得新工具；上述工具验证使用新启动的真实 App Server。
+- 未生成 Wiki、修改工作区登记、导出文件或清理历史；未用模拟宿主或直接运行源码替代安装验证。尚未验收模型在自然对话中自主选页的表现。
+
 ## SVG 文件提取（2026-12-11）
 
 - 7 个共享图标、弹窗关闭图标及 Codex 侧栏的浅色/深色图标提取为 10 个 SVG 文件。共享图标在构建时转为 React 组件，侧栏图标打包为 data URL。原路径、描边、尺寸与颜色已按提取前源码核对；Mermaid 仍动态生成。
