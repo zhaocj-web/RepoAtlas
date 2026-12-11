@@ -122,6 +122,14 @@ DSH 直接读取宿主登记工作区。默认从以下目录读取 Wiki `DSH_HO
 
 开发规则见 [AGENTS.md](./AGENTS.md)。
 
+### SVG 图标
+
+共享界面图标放在 `packages/ui/src/assets/`，通过 `*.svg?react` 导入为 React
+组件。构建先将资源复制到共享包的 `dist/assets/`，再通过 SVGR 编译到两端的界面包，
+保留 `currentColor`、原始路径、描边与尺寸；无需运行时请求图片文件。
+Codex 侧栏的浅色、深色图标放在 `plugins/codex/src/assets/`，由 esbuild 的
+`dataurl` loader 打包到 MCP 服务。Mermaid 图表仍按文档内容动态生成。
+
 ## 阅读项目 Wiki
 
 在工作区列表选择根目录并点击 **打开 Wiki**。可以搜索和阅读已保存的文档、查看 Markdown 和知识卡片，并从行号链接打开对应的源码快照。管理弹窗提供引用开关、手动导出和历史保留设置。导出使用已发布版本，先检查项目中的同名文件是否有人工修改。

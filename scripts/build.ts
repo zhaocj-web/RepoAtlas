@@ -1,5 +1,6 @@
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { svgReactPlugin } from './svg.ts';
 
 /** 把共享核心和 MCP 依赖包含在单个产物内，使 Codex 插件可以独立分发。 */
 async function buildCodexPlugin(): Promise<void> {
@@ -8,6 +9,8 @@ async function buildCodexPlugin(): Promise<void> {
     outfile: 'plugins/codex/dist/workspace-ui.js',
     bundle: true,
     platform: 'browser',
+    jsx: 'automatic',
+    plugins: [svgReactPlugin()],
     format: 'iife',
     target: 'es2022',
     minify: true,
@@ -25,6 +28,7 @@ async function buildCodexPlugin(): Promise<void> {
     outfile: 'plugins/codex/dist/index.js',
     bundle: true,
     platform: 'node',
+    loader: { '.svg': 'dataurl' },
     format: 'esm',
     target: 'node24',
     banner: {
@@ -55,6 +59,8 @@ async function buildDeepSeekPlugin(): Promise<void> {
     outfile: `${directory}/client.js`,
     bundle: true,
     platform: 'browser',
+    jsx: 'automatic',
+    plugins: [svgReactPlugin()],
     format: 'cjs',
     target: 'es2022',
     minify: true,
@@ -119,6 +125,8 @@ async function buildDeepSeekPlugin(): Promise<void> {
   );
 }
 
+// TypeScript 不复制静态资源；共享包的公开入口从 dist 引用同目录下的 SVG。
+await cp('packages/ui/src/assets', 'packages/ui/dist/assets', { recursive: true });
 await buildCodexPlugin();
 await buildDeepSeekPlugin();
 // 构建目录可能保留旧版本的生成 Skill，打包前从产物中移除。
