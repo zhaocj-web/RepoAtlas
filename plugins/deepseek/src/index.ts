@@ -14,7 +14,5 @@ export function apply(params: ApplyPluginParams): void {
   params.tools.register(
     createWorkspaceTool({ getRegistry: () => params.get('workspaceRegistry') }),
   );
-  params.inject(['llm', 'agentDefaultModel', 'tools'], (context) =>
-    registerWiki({ context }),
-  );
+  registerWiki({ context: params });
 }

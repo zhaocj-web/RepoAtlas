@@ -2,16 +2,14 @@ import { useId, useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
 import { WikiManagement } from './wiki-management.tsx';
 import { WikiReader } from './wiki-reader.tsx';
-import { wikiTaskStages } from './wiki-task.tsx';
 import { AtlasIcon } from '../atlas-icon.tsx';
 export type { WikiAction, WikiPanelProps } from './types.ts';
 
-/** 阅读和知识卡片保留独立视图，管理由插件提供容器展示，不中断生成任务。 */
+/** 展示已保存的 Wiki 和知识卡片，管理弹窗由宿主承载。 */
 export function WikiPanel(props: WikiPanelProps) {
   const [manageOpen, setManageOpen] = useState(false);
   const managementId = useId();
   const [selected, setSelected] = useState('');
-  const job = props.project.job;
   const name = props.project.root.split('/').filter(Boolean).at(-1) ?? '项目';
   const notices = (
     <>
@@ -23,11 +21,6 @@ export function WikiPanel(props: WikiPanelProps) {
       {props.message && (
         <p role="status" className="notice app-notice">
           {props.message}
-        </p>
-      )}
-      {props.project.autoUpdateNotice && (
-        <p role="status" className="notice app-notice">
-          {props.project.autoUpdateNotice}
         </p>
       )}
     </>
@@ -48,10 +41,6 @@ export function WikiPanel(props: WikiPanelProps) {
           </button>
           <strong title={props.project.root}>{name}</strong>
         </div>
-        <span className="project-status" data-status={job?.status ?? 'empty'}>
-          <span className="project-status-dot" aria-hidden="true" />
-          {job ? wikiTaskStages[job.status] : '尚未生成'}
-        </span>
         <button
           className="management-trigger"
           type="button"
@@ -78,7 +67,6 @@ export function WikiPanel(props: WikiPanelProps) {
           selected={selected}
           onSelect={(params) => setSelected(params.id)}
           onSource={props.onSource}
-          onManage={() => setManageOpen(true)}
         />
       </div>
       {props.renderManagement({
@@ -109,13 +97,10 @@ export function WikiPanel(props: WikiPanelProps) {
         ),
         children: (
           <WikiManagement
-            host={props.host}
             referenceHint={props.referenceHint}
             project={props.project}
             settings={props.settings}
-            models={props.models}
             busy={props.busy}
-            dirty={props.dirty}
             cleanup={props.cleanup}
             onAction={props.onAction}
             onChange={props.onChange}

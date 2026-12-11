@@ -11,7 +11,6 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@repo-atlas/core": "workspace:*",
     "@repo-atlas/ui": "workspace:*",
-    "@repo-atlas/wiki": "workspace:*",
     "@repo-atlas/wiki-runtime": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

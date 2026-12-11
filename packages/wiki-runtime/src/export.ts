@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { WikiManifest } from '@repo-atlas/wiki';
-import { digest } from './scanner.ts';
+import { digest } from './source-file.ts';
 
 type ExportParams = {
   readonly root: string;

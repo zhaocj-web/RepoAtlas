@@ -1,7 +1,7 @@
 {
   "name": "repo-atlas-codex",
-  "version": "0.3.89",
-  "description": "读取 Codex 本地工作区并生成、核验和引用项目 Wiki。",
+  "version": "0.3.136",
+  "description": "读取 Codex 本地工作区及已保存的项目 Wiki。",
   "mcpServers": "./.mcp.json",
   "requires_local_executor": true,
   "interface": {

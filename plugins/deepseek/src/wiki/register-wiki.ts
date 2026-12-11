@@ -4,9 +4,8 @@ import { realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
-import { createWikiOperations, WikiEngine, WikiStore } from '@repo-atlas/wiki-runtime';
+import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import type { WikiOperation } from '@repo-atlas/wiki-runtime';
-import { DeepSeekModelClient } from './model-client.ts';
 import { registerReference } from './reference.ts';
 import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.ts';
 
@@ -60,7 +59,7 @@ async function wikiRequest(params: WikiRequestParams): Promise<Response> {
   }
 }
 
-/** 仅在宿主模型服务可用时挂载 Wiki。页面与原生工具共用同一实例。 */
+/** 挂载 Wiki 阅读工具与宿主页面的 RPC 路由。 */
 export function registerWiki(params: RegisterWikiParams): void {
   const context = params.context;
   const directory =
@@ -92,20 +91,7 @@ export function registerWiki(params: RegisterWikiParams): void {
   }
 
   const store = new WikiStore({ directory });
-  const client = new DeepSeekModelClient({
-    llm: context.llm,
-    agentDefaultModel: context.agentDefaultModel,
-  });
-  const engine = new WikiEngine({ store, client, registeredRoots });
-  const operations = createWikiOperations({
-    store,
-    client,
-    engine,
-    registeredRoots,
-    host: 'DSH',
-    provider: 'DeepSeek Harness',
-    modelNotice: '使用 DSH 已配置的供应商和模型。Wiki 请求只携带当前工作区的生成资料。',
-  });
+  const operations = createWikiOperations({ store, registeredRoots, host: 'DSH' });
   const rpc = new Map<string, WikiOperation['execute']>();
   rpc.set('repo-atlas.list_workspaces', async () => ({ ...readWorkspaces() }));
   for (const operation of operations) {
@@ -138,5 +124,5 @@ export function registerWiki(params: RegisterWikiParams): void {
     }
   });
   registerReference({ context, store, registeredRoots });
-  context.effect(() => () => engine.stop());
+  context.effect(() => () => store.close());
 }

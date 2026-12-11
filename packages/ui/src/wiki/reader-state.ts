@@ -1,48 +1,48 @@
-import type { PagePlan, WikiJob, WikiManifest, WikiPage } from '@repo-atlas/wiki';
+import type { PagePlan, SavedWiki, WikiManifest, WikiPage } from '@repo-atlas/wiki';
 
 export type WikiReaderEntry = {
-  readonly plan: PagePlan;
+  readonly plan: Pick<PagePlan, 'id' | 'parentId' | 'title' | 'summary'>;
   readonly page: WikiPage | null;
-  readonly generating: boolean;
 };
 
 type ReaderStateParams = {
   readonly manifest: WikiManifest | null;
-  readonly job: WikiJob | null;
+  readonly job: SavedWiki | null;
 };
 
-/** 最新规划覆盖旧目录，已保存正文立即展示；正文、卡片与引用始终来自同一轮。 */
+/** 展示已发布版本或更新的已保存草稿，文档和源码引用始终使用同一份记录。 */
 export function createReaderState(params: ReaderStateParams) {
   const job = params.job;
   const manifest = params.manifest;
-  const planning = Boolean(
-    job?.outline &&
-    (!manifest || Date.parse(job.createdAt) > Date.parse(manifest.createdAt)),
-  );
-  const outline = planning ? job?.outline : manifest?.outline;
-  const currentPages = (planning ? job?.pages : manifest?.pages) ?? [];
-  const entries: readonly WikiReaderEntry[] = (outline?.pages ?? []).map((plan) => {
-    const page = currentPages.find((item) => item.plan.id === plan.id) ?? null;
-    const generating =
-      page === null &&
-      planning &&
-      job?.status === 'pages' &&
-      job.currentPages.includes(plan.title);
-    return {
-      plan,
-      page,
-      generating,
-    };
-  });
+  const draft =
+    job?.pages.length &&
+    (!manifest || Date.parse(job.createdAt) > Date.parse(manifest.createdAt))
+      ? job
+      : null;
+  const pages = (draft ?? manifest)?.pages ?? [];
+  const directory = draft
+    ? (draft.outline ?? draft.directoryTree ?? draft.directoryPreview)?.pages
+    : manifest?.outline.pages;
+  const plans = directory ?? pages.map((page) => page.plan);
+  const saved = new Map(pages.map((page) => [page.plan.id, page]));
+  const byId = new Map(plans.map((plan) => [plan.id, plan]));
+  const visible = new Set<string>();
+  for (const page of pages) {
+    let id: string | null = page.plan.id;
+    while (id !== null && !visible.has(id)) {
+      visible.add(id);
+      id = byId.get(id)?.parentId ?? null;
+    }
+  }
+  const entries: readonly WikiReaderEntry[] = plans
+    .filter((plan) => visible.has(plan.id))
+    .map((plan) => ({ plan, page: saved.get(plan.id) ?? null }));
   return {
     entries,
-    outline: outline ?? null,
-    planning,
-    sourceJobId: planning ? job?.id : undefined,
-    pages: currentPages,
-    savedCount: planning ? (job?.pages.length ?? 0) : (manifest?.pages.length ?? 0),
-    verifiedCount: planning
-      ? (job?.pages.filter((page) => page.verified).length ?? 0)
-      : (manifest?.pages.filter((page) => page.verified).length ?? 0),
+    published: draft === null && manifest !== null,
+    sourceJobId: draft?.id,
+    pages,
+    savedCount: pages.length,
+    verifiedCount: pages.filter((page) => page.verified).length,
   };
 }

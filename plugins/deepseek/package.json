@@ -1,7 +1,7 @@
 {
   "name": "dsh-repo-atlas",
-  "version": "0.2.53",
-  "description": "RepoAtlas workspace browser and Wiki generation for DeepSeek Harness.",
+  "version": "0.2.54",
+  "description": "RepoAtlas workspace and saved Wiki browser for DeepSeek Harness.",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -23,7 +23,6 @@
   "dependencies": {
     "@repo-atlas/core": "workspace:*",
     "@repo-atlas/ui": "workspace:*",
-    "@repo-atlas/wiki": "workspace:*",
     "@repo-atlas/wiki-runtime": "workspace:*",
     "react": "^19.3.1",
     "zod": "^4.0.0"
@@ -36,7 +35,6 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.0.5",
     "@deepseek-ai/dsh-agent": "0.2.1-rc.2",
-    "@deepseek-ai/dsh-agent-default-model": "0.2.1-rc.2",
     "@deepseek-ai/dsh-client-connection": "0.2.1-rc.2",
     "@deepseek-ai/dsh-llm": "0.2.1-rc.2",
     "@deepseek-ai/dsh-tools": "0.2.1-rc.2",

@@ -1,6 +1,6 @@
 import { referenceContext } from '@repo-atlas/wiki';
 import type { WikiStore } from './store.ts';
-import { sourceUnchanged } from './scanner.ts';
+import { sourceUnchanged } from './source-file.ts';
 
 type WikiReferenceParams = {
   readonly store: WikiStore;

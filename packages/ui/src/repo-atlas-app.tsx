@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { projectSchema, modelSchema, settingsSchema } from '@repo-atlas/wiki';
-import type { WikiProject, WikiSettings, WikiModel } from '@repo-atlas/wiki';
+import { projectSchema, wikiPreferencesSchema } from '@repo-atlas/wiki';
+import type { WikiProject, WikiPreferences } from '@repo-atlas/wiki';
 import { WorkspacePanel } from './workspaces/workspace-panel.tsx';
 import type { WorkspacePanelState } from './workspaces/workspace-panel.tsx';
 import { WikiPanel } from './wiki/wiki-panel.tsx';
@@ -16,7 +16,6 @@ type RepoAtlasAppProps = {
   readonly connected: boolean;
   readonly onRefresh: () => void;
 };
-type ChangeParams = { readonly settings: WikiSettings; readonly immediate?: boolean };
 type ActionParams = { readonly action: WikiAction };
 export type CallParams = {
   readonly name: string;
@@ -35,12 +34,11 @@ const cleanupSchema = z.object({
   deleted: z.boolean().optional(),
 });
 
-/** 宿主适配组件：集中处理工具通信、轮询和请求过期，展示组件不接触宿主。 */
+/** 宿主适配组件：集中处理 Wiki 读取、偏好保存和来源查看，展示组件不接触宿主。 */
 export function RepoAtlasApp(props: RepoAtlasAppProps) {
   const [root, setRoot] = useState('');
   const [project, setProject] = useState<WikiProject | null>(null);
-  const [settings, setSettings] = useState<WikiSettings | null>(null);
-  const [models, setModels] = useState<readonly WikiModel[]>([]);
+  const [settings, setSettings] = useState<WikiPreferences | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -51,7 +49,6 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   const [cleanup, setCleanup] = useState<z.infer<typeof cleanupSchema> | null>(null);
   const activeRoot = useRef(root);
   const actionPending = useRef(false);
-  const actionRevision = useRef(0);
   useEffect(() => {
     activeRoot.current = root;
   }, [root]);
@@ -61,105 +58,52 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   useEffect(() => {
     if (!root || !props.connected) return;
     let disposed = false;
-    let polling = false;
     setProject(null);
     setSettings(null);
     setError(null);
     setMessage(null);
     setCleanup(null);
     setSource(null);
-    /** 首次读取配置，后续轮询只更新任务状态，保留用户未保存的编辑。 */
-    async function load(params: { readonly initial: boolean }): Promise<void> {
-      if (polling || actionPending.current) return;
-      polling = true;
-      const revision = actionRevision.current;
+    /** 进入项目时读取其已保存文档和阅读配置。 */
+    async function load(): Promise<void> {
       try {
         const result = z
           .object({ project: projectSchema })
           .parse(await call({ name: 'wiki_status', args: { root } }));
-        if (disposed || actionRevision.current !== revision) return;
+        if (disposed) return;
         setProject(result.project);
-        setSettings((current) =>
-          params.initial ? result.project.settings : (current ?? result.project.settings),
-        );
+        setSettings(wikiPreferencesSchema.parse(result.project.settings));
       } catch (error) {
-        if (!disposed) {
+        if (!disposed)
           setError(error instanceof Error ? error.message : '读取 Wiki 失败。');
-          if (params.initial) setProject(null);
-        }
-      } finally {
-        polling = false;
       }
     }
-    void load({ initial: true });
-    void call({ name: 'wiki_models', args: {} })
-      .then((value) => {
-        if (!disposed)
-          setModels(z.object({ models: z.array(modelSchema) }).parse(value).models);
-      })
-      .catch((error: unknown) => {
-        if (!disposed)
-          setError(error instanceof Error ? error.message : '读取模型失败。');
-      });
-    const timer = setInterval(() => {
-      void load({ initial: false });
-    }, 3000);
+    void load();
     return () => {
       disposed = true;
-      clearInterval(timer);
     };
   }, [root, props.connected, call]);
-
-  /** 保存完整配置；空排除行在边界归一化，错误由服务端明确返回。 */
-  async function save(params: ChangeParams): Promise<void> {
-    const validated = settingsSchema.parse({
-      ...params.settings,
-      exclude: params.settings.exclude.map((rule) => rule.trim()).filter(Boolean),
-    });
-    const result = z
-      .object({ project: projectSchema })
-      .parse(await call({ name: 'wiki_settings', args: { root, settings: validated } }));
-    if (activeRoot.current !== root) return;
-    setProject(result.project);
-    setSettings(result.project.settings);
-    setMessage('配置已保存，下次新任务生效。');
-  }
-
-  /** 自动化开关立即保存；其他字段可一并审阅后提交。 */
-  function change(params: ChangeParams): void {
-    setSettings(params.settings);
-    if (!params.immediate) return;
-    actionPending.current = true;
-    actionRevision.current += 1;
-    setBusy(true);
-    setError(null);
-    void save(params)
-      .catch((error: unknown) => {
-        setError(error instanceof Error ? error.message : '保存失败。');
-      })
-      .finally(() => {
-        actionPending.current = false;
-        setBusy(false);
-      });
-  }
 
   /** 所有有副作用操作由用户按钮触发；清理使用预览令牌限定范围。 */
   async function action(params: ActionParams): Promise<void> {
     if (!settings || actionPending.current) return;
     actionPending.current = true;
-    actionRevision.current += 1;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      if (params.action === 'save') await save({ settings });
-      else if (params.action === 'refreshModels')
-        setModels(
-          z
-            .object({ models: z.array(modelSchema) })
-            .parse(await call({ name: 'wiki_models', args: {} })).models,
+      if (params.action === 'save') {
+        const result = z.object({ project: projectSchema }).parse(
+          await call({
+            name: 'wiki_settings',
+            args: { root, settings: wikiPreferencesSchema.parse(settings) },
+          }),
         );
-      else if (params.action === 'cleanupPreview' || params.action === 'cleanup') {
+        if (activeRoot.current !== root) return;
+        setProject(result.project);
+        setSettings(wikiPreferencesSchema.parse(result.project.settings));
+        setMessage('阅读设置已保存。');
+      } else if (params.action === 'cleanupPreview' || params.action === 'cleanup') {
         const result = cleanupSchema.parse(
           await call({
             name: 'wiki_cleanup',
@@ -179,19 +123,6 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
             .object({ message: z.string() })
             .parse(await call({ name: 'wiki_export', args: { root } })).message,
         );
-      else {
-        const control = params.action === 'pause' || params.action === 'cancel';
-        const result = z.object({ project: projectSchema }).parse(
-          await call({
-            name: control ? 'wiki_control' : 'wiki_generate',
-            args: {
-              root,
-              ...(control ? { action: params.action } : { mode: params.action }),
-            },
-          }),
-        );
-        setProject(result.project);
-      }
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Wiki 操作失败。');
     } finally {
@@ -200,7 +131,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
     }
   }
 
-  /** 引用打开生成时快照，绝不使用浏览器路径读取任意文件。 */
+  /** 引用从插件存储读取指定文档保存时的源码快照。 */
   async function openSource(params: SourceParams): Promise<void> {
     try {
       const result = z
@@ -254,7 +185,6 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
       ) : (
         <WikiPanel
           key={root}
-          host={props.host}
           referenceHint={props.referenceHint}
           renderManagement={props.renderManagement}
           onBack={() => {
@@ -263,16 +193,18 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
           }}
           project={project}
           settings={settings}
-          models={models}
           busy={busy || !props.connected}
-          dirty={JSON.stringify(settings) !== JSON.stringify(project.settings)}
+          dirty={
+            JSON.stringify(settings) !==
+            JSON.stringify(wikiPreferencesSchema.parse(project.settings))
+          }
           message={message}
           error={error}
           cleanup={cleanup ? { count: cleanup.files.length, bytes: cleanup.bytes } : null}
           onAction={(params) => {
             void action(params);
           }}
-          onChange={change}
+          onChange={(params) => setSettings(params.settings)}
           onSource={(params) => {
             void openSource(params);
           }}

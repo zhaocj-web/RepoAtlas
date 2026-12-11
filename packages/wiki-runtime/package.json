@@ -11,8 +11,6 @@
   },
   "dependencies": {
     "@repo-atlas/wiki": "workspace:*",
-    "ignore": "^7.0.5",
-    "jsonc-parser": "3.3.1",
     "zod": "^4.0.0"
   }
 }

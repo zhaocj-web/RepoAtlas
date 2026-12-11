@@ -61,19 +61,15 @@ async function installCodex(): Promise<void> {
     '.codex-plugin',
     'dist/index.js',
     'dist/package.json',
-    'dist/skills',
     'dist/workspaces.html',
     'hooks',
   ]) {
     await cp(new URL(file, source), new URL(file, destination), { recursive: true });
   }
-  const executable =
-    process.env.REPO_ATLAS_CODEX_EXECUTABLE ||
-    execFileSync('which', ['codex'], { encoding: 'utf8' }).trim();
+  const executable = process.env.REPO_ATLAS_CODEX_EXECUTABLE || 'codex';
   await writeFile(
     new URL('dist/runtime-config.json', destination),
     JSON.stringify({
-      executable,
       ...(process.env.CODEX_HOME ? { codexHome: process.env.CODEX_HOME } : {}),
       ...(process.env.REPO_ATLAS_WIKI_DATA_DIR
         ? { directory: process.env.REPO_ATLAS_WIKI_DATA_DIR }
@@ -115,12 +111,12 @@ async function installCodex(): Promise<void> {
     });
   }
   const cwd = fileURLToPath(root);
-  execFileSync('codex', ['plugin', 'marketplace', 'add', cwd, '--json'], {
+  execFileSync(executable, ['plugin', 'marketplace', 'add', cwd, '--json'], {
     cwd,
     stdio: 'inherit',
   });
   execFileSync(
-    'codex',
+    executable,
     ['plugin', 'add', 'repo-atlas-codex@repo-atlas-local', '--json'],
     {
       cwd,

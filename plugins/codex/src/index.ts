@@ -10,7 +10,6 @@ import { referenceHook } from './wiki/reference-hook.ts';
 async function main(): Promise<void> {
   let installed: {
     directory?: string | undefined;
-    executable?: string | undefined;
     databasePath?: string | undefined;
     codexHome?: string | undefined;
   } = {};
@@ -18,7 +17,6 @@ async function main(): Promise<void> {
     installed = z
       .object({
         directory: z.string().optional(),
-        executable: z.string().optional(),
         databasePath: z.string().optional(),
         codexHome: z.string().optional(),
       })
@@ -41,8 +39,6 @@ async function main(): Promise<void> {
     process.env.REPO_ATLAS_WIKI_DATA_DIR ||
     installed.directory ||
     join(codexHome, 'repo-atlas');
-  const executable =
-    process.env.REPO_ATLAS_CODEX_EXECUTABLE || installed.executable || 'codex';
   if (!isAbsolute(databasePath)) {
     throw new Error('Database path must be absolute');
   }
@@ -56,7 +52,7 @@ async function main(): Promise<void> {
     }
     return;
   }
-  const server = createServer({ databasePath, directory, executable, codexHome });
+  const server = createServer({ databasePath, directory });
   await server.connect(new StdioServerTransport());
 }
 

@@ -1,6 +1,6 @@
 # RepoAtlas · DeepSeek Harness
 
-DeepSeek Harness（DSH）版 RepoAtlas 提供左侧入口、工作区列表和 Wiki 阅读页。目录规划、逐页写作与核验、Markdown、Mermaid、知识卡片和管理弹窗与 Codex 版共用。工作区、模型、存储与自动引用分别接入 DSH。
+DeepSeek Harness（DSH）版 RepoAtlas 提供左侧入口、工作区列表和已保存 Wiki 的阅读、导出与引用。
 
 ## 构建与安装
 
@@ -15,13 +15,11 @@ dsh --profile web
 
 `dist/` 是独立 Host 与 Client 包，安装时使用此目录。支持 bundle 自动启用的 profile 在下一次启动时加载包内的 `cordis.patch.yml`。桌面端使用实际的 `desktop` profile，在 DSH 的插件管理中核对启用状态。每次重新安装后退出并重新打开 DSH，然后从左侧打开 RepoAtlas。
 
-在工作区卡片或列表中点击「打开 Wiki」，再打开「管理」选择语言、颗粒度、生成模型和高级选项。DSH 使用自己的模型目录，模型为默认时跟随宿主设置。切换到「生成任务」可以开始生成、查看日志或恢复任务。Wiki 内容默认写入 `DSH_HOME/plugin-data/repo-atlas`，可在 DSH 启动环境设置 `REPO_ATLAS_DSH_WIKI_DATA_DIR` 指定绝对路径。
-
-源码勘察、目录规划、取证、正文写作、内容核验和知识卡片由独立模型请求完成，各阶段自动加载对应的 Skill。支持工具调用的模型可以列文件、搜索字面关键词并读取指定行段。工具只访问本轮允许读取的源码快照，任务日志记录实际 Agent、Skill 和源码工具调用。
+点击「打开 Wiki」查看已保存的目录、正文和知识卡片。默认读取 `DSH_HOME/plugin-data/repo-atlas`，可由 DSH 启动环境中的 `REPO_ATLAS_DSH_WIKI_DATA_DIR` 指定绝对路径。
 
 ## 工具与数据范围
 
-工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_models`、`repo_atlas_wiki_status`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_generate` 等。Wiki 操作每次核对当前 DSH 登记的真实根目录。
+工具包括 `repo_atlas_list_workspaces`、`repo_atlas_wiki_status`、`repo_atlas_wiki_source`、`repo_atlas_wiki_settings`、`repo_atlas_wiki_export` 和 `repo_atlas_wiki_cleanup`。Wiki 操作每次核对当前 DSH 登记的真实根目录。
 
 工作区列表遵循以下规则。
 
@@ -43,7 +41,7 @@ DSH 工具返回的规范化数据保留这些状态；参数非法与取消调�
 实现依据本机 DSH CLI `0.2.2-rc.5` 搭载的服务契约：
 `@deepseek-ai/cordis 4.0.5`、`@deepseek-ai/dsh-tools 0.2.1-rc.2`、
 `@deepseek-ai/dsh-workspace 0.2.1-rc.2`。
-Wiki 调用使用 DSH 的 `llm` 和 `agentDefaultModel` 服务，侧栏和页面使用宿主客户端槽位。自动引用只处理当前对话本步直接提交的消息，取用当前工作区的已核验卡片。开发依赖提供宿主类型，客户端使用宿主提供的 React。
+侧栏和页面使用宿主客户端槽位。自动引用只处理当前对话本步直接提交的消息，取用当前工作区的已核验卡片。开发依赖提供宿主类型，客户端使用宿主提供的 React。
 DSH 仍在快速迭代，升级后应重新验证原生接口。
 
 参考：[官方项目](https://github.com/deepseek-ai/deepseek-harness)、

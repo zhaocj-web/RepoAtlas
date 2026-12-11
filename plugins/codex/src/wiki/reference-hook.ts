@@ -34,6 +34,6 @@ export async function referenceHook(params: ReferenceHookParams): Promise<void> 
         }),
       );
   } finally {
-    store.database.close();
+    store.close();
   }
 }

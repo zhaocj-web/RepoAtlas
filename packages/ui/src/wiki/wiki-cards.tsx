@@ -7,10 +7,9 @@ type WikiCardsProps = {
   readonly published: boolean;
   readonly onRead: (params: { readonly id: string }) => void;
   readonly onSource: WikiPanelProps['onSource'];
-  readonly onManage: () => void;
 };
 
-/** 展示当前轮次的知识卡片与证据，发布前的卡片不标记为可自动引用。 */
+/** 展示已保存的知识卡片、正文入口和来源证据。 */
 export function WikiCards(props: WikiCardsProps) {
   const cards = props.pages.filter(
     (page) =>
@@ -35,7 +34,7 @@ export function WikiCards(props: WikiCardsProps) {
             <div className="card-heading">
               <h2>{page.plan.title}</h2>
               <span className="small-status">
-                {page.verified ? (props.published ? '可引用' : '已核验待发布') : '待核验'}
+                {page.verified ? (props.published ? '可引用' : '已核验未发布') : '待核验'}
               </span>
             </div>
             <p>{page.card?.summary}</p>
@@ -74,12 +73,7 @@ export function WikiCards(props: WikiCardsProps) {
       {cards.length === 0 && (
         <div className="wiki-empty">
           <h2>{props.query ? '没有匹配的卡片' : '尚无可用知识卡片'}</h2>
-          <p>
-            {props.query
-              ? '试试其他关键词。'
-              : '卡片会随 Wiki 生成，并保留可追溯的源码证据。'}
-          </p>
-          {!props.query && <button onClick={props.onManage}>前往生成设置</button>}
+          {props.query && <p>试试其他关键词。</p>}
         </div>
       )}
     </section>

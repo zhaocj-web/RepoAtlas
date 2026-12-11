@@ -1,149 +1,101 @@
-import { useState } from 'react';
 import type { WikiPanelProps } from './types.ts';
-import { WikiSettingsForm } from './wiki-settings.tsx';
-import { WikiTask } from './wiki-task.tsx';
-import { AtlasIcon } from '../atlas-icon.tsx';
 
 type WikiManagementProps = Pick<
   WikiPanelProps,
-  | 'host'
-  | 'referenceHint'
-  | 'project'
-  | 'settings'
-  | 'models'
-  | 'busy'
-  | 'dirty'
-  | 'cleanup'
-  | 'onAction'
-  | 'onChange'
+  'referenceHint' | 'project' | 'settings' | 'busy' | 'cleanup' | 'onAction' | 'onChange'
 >;
-type ManagementSection = 'task' | 'general' | 'advanced';
-const sections = [
-  { id: 'task', label: '生成任务', icon: 'book' },
-  { id: 'general', label: '生成设置', icon: 'settings' },
-  { id: 'advanced', label: '高级设置', icon: 'menu' },
+const retentionFields = [
+  { key: 'keepJobs', label: '至少保留历史记录数', max: 1000 },
+  { key: 'keepRevisions', label: '至少保留 Wiki 版本数', max: 100 },
+  { key: 'olderThanDays', label: '可清理数据的最小天数', max: 3650 },
 ] as const;
 
-/** 管理内容按分类展示，草稿留在宿主适配层，切换分类不触发保存或任务控制。 */
+/** 管理现有 Wiki 的自动引用、手动导出和历史保留设置。 */
 export function WikiManagement(props: WikiManagementProps) {
-  const [section, setSection] = useState<ManagementSection>('task');
-  const job = props.project.job;
-  const active = Boolean(
-    job &&
-    ['queued', 'scan', 'plan', 'pages', 'verify', 'write', 'export'].includes(job.status),
-  );
   return (
-    <div className="wiki-management">
-      <nav className="management-nav" aria-label="管理分类">
-        {sections.map((item) => (
+    <div className="management-content">
+      <section className="wiki-settings" aria-label="Wiki 阅读设置">
+        <h2>阅读设置</h2>
+        <fieldset disabled={props.busy}>
+          <legend>自动引用</legend>
+          <label className="setting-row">
+            <span>在对话中引用已核验的知识卡片</span>
+            <input
+              className="switch"
+              type="checkbox"
+              role="switch"
+              checked={props.settings.agentReference}
+              onChange={(event) =>
+                props.onChange({
+                  settings: { ...props.settings, agentReference: event.target.checked },
+                })
+              }
+            />
+          </label>
+          {props.referenceHint && <p className="secondary">{props.referenceHint}</p>}
+          {props.project.hookLastSeenAt && (
+            <p className="secondary">
+              最近收到引用请求 {new Date(props.project.hookLastSeenAt).toLocaleString()}
+            </p>
+          )}
+        </fieldset>
+      </section>
+      <section aria-label="导出与历史">
+        <h2>导出与历史</h2>
+        <button
+          type="button"
+          disabled={props.busy || !props.project.manifest}
+          onClick={() => props.onAction({ action: 'export' })}
+        >
+          导出已发布 Wiki
+        </button>
+        <details className="cleanup">
+          <summary>历史版本</summary>
+          {retentionFields.map((field) => (
+            <label className="setting-row" key={field.key}>
+              <span>{field.label}</span>
+              <span className="setting-control">
+                <input
+                  type="number"
+                  min={1}
+                  max={field.max}
+                  value={props.settings[field.key]}
+                  disabled={props.busy}
+                  onChange={(event) => {
+                    const value = event.target.valueAsNumber;
+                    if (Number.isFinite(value))
+                      props.onChange({
+                        settings: { ...props.settings, [field.key]: value },
+                      });
+                  }}
+                />
+              </span>
+            </label>
+          ))}
           <button
-            key={item.id}
             type="button"
-            aria-current={section === item.id ? 'page' : undefined}
-            onClick={() => setSection(item.id)}
+            disabled={props.busy}
+            onClick={() => props.onAction({ action: 'cleanupPreview' })}
           >
-            <AtlasIcon name={item.icon} />
-            {item.label}
+            检查可清理数据
           </button>
-        ))}
-      </nav>
-      <div className="management-content">
-        {section === 'task' ? (
-          <>
-            <WikiTask
-              job={job}
-              busy={props.busy}
-              host={props.host}
-              models={props.models}
-              onAction={props.onAction}
-            />
-            {props.project.autoUpdateNotice && (
-              <p className="notice compact" role="status">
-                {props.project.autoUpdateNotice}
-              </p>
-            )}
-            <div className="generation-actions">
+          {props.cleanup && (
+            <div className="cleanup-preview" role="status">
+              <span>
+                {props.cleanup.count} 个历史文件 · {Math.ceil(props.cleanup.bytes / 1024)}{' '}
+                KiB
+              </span>
               <button
-                className="primary-button"
-                disabled={props.busy || active || props.dirty}
-                onClick={() => props.onAction({ action: 'generate' })}
+                type="button"
+                disabled={props.busy || props.cleanup.count === 0}
+                onClick={() => props.onAction({ action: 'cleanup' })}
               >
-                {props.project.manifest || job ? '重新生成 Wiki' : '开始生成 Wiki'}
+                确认清理这些文件
               </button>
-              {props.project.manifest && (
-                <>
-                  <button
-                    disabled={props.busy || active || props.dirty}
-                    onClick={() => props.onAction({ action: 'update' })}
-                  >
-                    增量更新
-                  </button>
-                  <button
-                    disabled={props.busy || active}
-                    onClick={() => props.onAction({ action: 'export' })}
-                  >
-                    导出 Markdown
-                  </button>
-                </>
-              )}
-              <p className="secondary">
-                源码只读。生成内容保存在插件数据目录，调用使用 {props.host ?? 'Codex'}{' '}
-                的模型额度。
-              </p>
-              {(props.project.manifest || job) && (
-                <p className="secondary">
-                  重新生成会清空当前项目的本地 Wiki 和生成历史，保留生成配置。
-                </p>
-              )}
             </div>
-          </>
-        ) : (
-          <>
-            <WikiSettingsForm
-              section={section}
-              host={props.host}
-              referenceHint={props.referenceHint}
-              settings={props.settings}
-              models={props.models}
-              disabled={props.busy}
-              hookLastSeenAt={props.project.hookLastSeenAt}
-              onChange={props.onChange}
-              onRefreshModels={() => props.onAction({ action: 'refreshModels' })}
-            />
-            {section === 'advanced' && (
-              <details className="cleanup">
-                <summary>本地数据</summary>
-                <p className="secondary">
-                  仅清理超过 {props.project.settings.olderThanDays} 天的历史数据，至少保留{' '}
-                  {props.project.settings.keepJobs} 个任务和{' '}
-                  {props.project.settings.keepRevisions}{' '}
-                  个版本；当前版本和项目文件始终保留。
-                </p>
-                <button
-                  disabled={props.busy || active}
-                  onClick={() => props.onAction({ action: 'cleanupPreview' })}
-                >
-                  检查可清理数据
-                </button>
-                {props.cleanup && (
-                  <div className="cleanup-preview" role="status">
-                    <span>
-                      {props.cleanup.count} 个历史文件 ·{' '}
-                      {Math.ceil(props.cleanup.bytes / 1024)} KiB
-                    </span>
-                    <button
-                      disabled={props.busy || props.cleanup.count === 0}
-                      onClick={() => props.onAction({ action: 'cleanup' })}
-                    >
-                      确认清理这些文件
-                    </button>
-                  </div>
-                )}
-              </details>
-            )}
-          </>
-        )}
-      </div>
+          )}
+        </details>
+      </section>
     </div>
   );
 }

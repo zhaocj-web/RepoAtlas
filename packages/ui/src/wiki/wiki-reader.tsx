@@ -3,11 +3,10 @@ import type { ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { WikiJob, WikiManifest } from '@repo-atlas/wiki';
+import type { SavedWiki, WikiManifest } from '@repo-atlas/wiki';
 import { findSourceCitations } from '@repo-atlas/wiki';
 import { createReaderState } from './reader-state.ts';
 import type { WikiReaderEntry } from './reader-state.ts';
-import { wikiTaskStages } from './wiki-task.tsx';
 import type { WikiPanelProps } from './types.ts';
 import { MermaidDiagram } from './mermaid-diagram.tsx';
 import { AtlasIcon } from '../atlas-icon.tsx';
@@ -18,11 +17,10 @@ type SourceParams = Parameters<WikiPanelProps['onSource']>[0];
 
 type WikiReaderProps = {
   readonly manifest: WikiManifest | null;
-  readonly job: WikiJob | null;
+  readonly job: SavedWiki | null;
   readonly selected: string;
   readonly onSelect: (params: SelectPageParams) => void;
   readonly onSource: WikiPanelProps['onSource'];
-  readonly onManage: () => void;
 };
 type ContentParams = { readonly content: string };
 type WikiCodeBlockProps = ExtraProps & { readonly children?: ReactNode };
@@ -121,16 +119,12 @@ type DirectoryButtonProps = {
   readonly onSelect: WikiReaderProps['onSelect'];
 };
 
-/** 有正文的条目可选择，只有正在写首稿的条目显示加载图标。 */
+/** 有正文的目录条目可以打开。 */
 function DirectoryButton(props: DirectoryButtonProps) {
   return (
     <button
       type="button"
       disabled={!props.entry.page}
-      aria-busy={props.entry.generating || undefined}
-      aria-label={
-        props.entry.generating ? `${props.entry.plan.title}（生成中）` : undefined
-      }
       aria-current={
         props.entry.page && props.selected === props.entry.plan.id ? 'page' : undefined
       }
@@ -139,7 +133,6 @@ function DirectoryButton(props: DirectoryButtonProps) {
       <span className="directory-item-title" title={props.entry.plan.title}>
         {props.entry.plan.title}
       </span>
-      {props.entry.generating && <span className="wiki-spinner" aria-hidden="true" />}
     </button>
   );
 }
@@ -191,23 +184,17 @@ export function WikiReader(props: WikiReaderProps) {
     job: props.job,
   });
   const pages = reader.entries;
-  const pendingDirectory =
-    props.job &&
-    !props.job.outline &&
-    ['queued', 'scan', 'plan'].includes(props.job.status)
-      ? props.job
-      : null;
   const entry = pages.find((item) => item.plan.id === props.selected && item.page);
   const page = entry?.page;
   const visible = pages.filter((page) =>
-    `${page.plan.title} ${page.plan.summary}`
+    `${page.plan.title} ${page.plan.summary ?? ''}`
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase()),
   );
   const references = citations({ content: page?.content ?? '' });
   const outline = headings({ content: page?.content ?? '' });
   const pageIndex = pages.findIndex((item) => item.plan.id === entry?.plan.id);
-  /** 将正文和卡片引用绑定到正在展示的生成任务，避免误读旧发布快照。 */
+  /** 将文档与卡片引用绑定到它们实际保存时的快照。 */
   function openSource(params: SourceParams): void {
     props.onSource({
       ...params,
@@ -253,12 +240,6 @@ export function WikiReader(props: WikiReaderProps) {
           </div>
         </div>
         <nav aria-label="Wiki 页面目录">
-          {pendingDirectory && (
-            <div className="directory-loading" role="status">
-              <span className="wiki-spinner" aria-hidden="true" />
-              <span>{pendingDirectory.message}</span>
-            </div>
-          )}
           {query ? (
             <ul>
               {visible.map((item) => (
@@ -279,18 +260,15 @@ export function WikiReader(props: WikiReaderProps) {
               onSelect={selectPage}
             />
           )}
-          {visible.length === 0 && !pendingDirectory && (
+          {visible.length === 0 && (
             <p className="directory-empty">
-              {pages.length ? '没有匹配的页面' : '目录尚未生成'}
+              {pages.length ? '没有匹配的页面' : '没有已保存的文档'}
             </p>
           )}
         </nav>
         <footer>
           {pages.length} 个目录项 · {reader.savedCount} 页已保存 · {reader.verifiedCount}{' '}
           页已核验
-          {reader.planning && props.job && (
-            <p>{wikiTaskStages[props.job.status]} · 本轮尚未发布</p>
-          )}
         </footer>
       </aside>
       <section hidden={mode !== 'read'} className="wiki-reader-column">
@@ -326,16 +304,6 @@ export function WikiReader(props: WikiReaderProps) {
             <div className="wiki-empty">
               <AtlasIcon name="book" size={40} />
               <h1>{pages.length ? '请选择左侧文档' : '还没有 Wiki 文档'}</h1>
-              <p>
-                {pages.length
-                  ? '选择已生成的文档查看内容，灰色目录项正在等待生成。'
-                  : '从项目源码生成一份可以阅读、核验和引用的知识库。'}
-              </p>
-              {pages.length === 0 && (
-                <button className="primary-button" onClick={props.onManage}>
-                  配置并开始生成
-                </button>
-              )}
             </div>
           ) : (
             <>
@@ -453,11 +421,10 @@ export function WikiReader(props: WikiReaderProps) {
       <div hidden={mode !== 'cards'} className="wiki-cards-column">
         <WikiCards
           pages={reader.pages}
-          published={!reader.planning}
+          published={reader.published}
           query={query}
           onRead={selectPage}
           onSource={openSource}
-          onManage={props.onManage}
         />
       </div>
     </div>

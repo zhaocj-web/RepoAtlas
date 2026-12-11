@@ -2,14 +2,11 @@ import { realpath, readdir, stat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { WikiProject } from '@repo-atlas/wiki';
-import { settingsSchema, resolveModel } from '@repo-atlas/wiki';
-import type { WikiModelClient } from './model-client.ts';
+import { wikiPreferencesSchema } from '@repo-atlas/wiki';
 import { readWikiSource } from './source-reader.ts';
 import type { WikiStore } from './store.ts';
-import type { WikiEngine } from './engine.ts';
-import { digest, gitRead } from './scanner.ts';
+import { digest } from './source-file.ts';
 import { exportWiki } from './export.ts';
-import { modelInputLogName } from './job-log.ts';
 
 const rootInput = z.object({ root: z.string().min(1) });
 type RootParams = z.infer<typeof rootInput>;
@@ -28,13 +25,24 @@ function view(params: ViewParams): WikiProject {
   const job = params.state.job;
   const manifest = params.state.manifest;
   return {
-    ...params.state,
+    root: params.state.root,
+    settings: {
+      language: params.state.settings.language,
+      ...wikiPreferencesSchema.parse(params.state.settings),
+    },
+    hookLastSeenAt: params.state.hookLastSeenAt,
     job: job
-      ? { ...job, snapshot: job.snapshot ? { ...job.snapshot, sources: [] } : null }
+      ? {
+          id: job.id,
+          createdAt: job.createdAt,
+          outline: job.outline,
+          directoryTree: job.directoryTree,
+          directoryPreview: job.directoryPreview,
+          pages: job.pages,
+          snapshot: null,
+        }
       : null,
-    manifest: manifest
-      ? { ...manifest, snapshot: { ...manifest.snapshot, sources: [] } }
-      : null,
+    manifest: manifest ? { ...manifest, snapshot: { sources: [] } } : null,
   };
 }
 
@@ -48,12 +56,8 @@ export type WikiOperation = {
 
 type WikiOperationsParams = {
   readonly store: WikiStore;
-  readonly client: WikiModelClient;
-  readonly engine: WikiEngine;
   readonly registeredRoots: () => Promise<readonly string[]>;
   readonly host: string;
-  readonly provider: string;
-  readonly modelNotice: string;
 };
 
 /** 把共用 Wiki 操作交给宿主桥接，校验输入和当前登记根目录。 */
@@ -61,8 +65,6 @@ export function createWikiOperations(
   params: WikiOperationsParams,
 ): readonly WikiOperation[] {
   const store = params.store;
-  const client = params.client;
-  const engine = params.engine;
   const operations: WikiOperation[] = [];
 
   /** 解析真实路径，输入必须是已登记根目录。 */
@@ -82,78 +84,29 @@ export function createWikiOperations(
   }
 
   register({
-    name: 'wiki_models',
-    title: `读取 ${params.host} Wiki 模型`,
-    schema: z.object({}),
-    readOnly: true,
-    execute: async () => ({
-      models: await client.models(),
-      provider: params.provider,
-      notice: params.modelNotice,
-    }),
-  });
-  register({
     name: 'wiki_status',
     title: '读取 Wiki 状态',
     schema: rootInput,
     readOnly: true,
     execute: async (input) => ({
-      project: view({ state: engine.state({ root: await root(input) }) }),
+      project: view({ state: store.read({ root: await root(input) }) }),
     }),
   });
   register({
     name: 'wiki_settings',
-    title: '保存 Wiki 配置',
-    schema: z.object({ ...rootInput.shape, settings: settingsSchema }),
+    title: '保存 Wiki 阅读设置',
+    schema: z.object({ ...rootInput.shape, settings: wikiPreferencesSchema }),
     readOnly: false,
     execute: async (input) => {
-      const path = await root(input);
-      const models = await client.models();
-      for (const selection of [
-        input.settings.model,
-        ...Object.values(input.settings.roles),
-      ])
-        resolveModel({ selection, models });
-      if (
-        input.settings.autoUpdate &&
-        !(await gitRead({ root: path, args: ['rev-parse', '--verify', 'HEAD'] }))
-      )
-        throw new Error('自动更新需要有提交记录的 Git 仓库。');
       const state = store.change({
-        root: path,
-        change: (current) => ({ ...current, settings: input.settings }),
+        root: await root(input),
+        change: (current) => ({
+          ...current,
+          settings: { ...current.settings, ...input.settings },
+        }),
       });
       return { project: view({ state }) };
     },
-  });
-  register({
-    name: 'wiki_generate',
-    title: '生成或更新 Wiki',
-    schema: z.object({
-      ...rootInput.shape,
-      mode: z.enum(['generate', 'update', 'resume']),
-    }),
-    readOnly: false,
-    execute: async (input) => ({
-      project: view({
-        state: await engine.start({
-          root: await root(input),
-          mode: input.mode === 'update' ? 'update' : 'generate',
-          resume: input.mode === 'resume',
-        }),
-      }),
-    }),
-  });
-  register({
-    name: 'wiki_control',
-    title: '暂停或取消 Wiki',
-    schema: z.object({ ...rootInput.shape, action: z.enum(['pause', 'cancel']) }),
-    readOnly: false,
-    execute: async (input) => ({
-      project: view({
-        state: engine.control({ root: await root(input), action: input.action }),
-      }),
-    }),
   });
   register({
     name: 'wiki_export',
@@ -184,7 +137,7 @@ export function createWikiOperations(
     execute: async (input) => {
       const state = store.read({ root: await root(input) });
       if (input.jobId && state.job?.id !== input.jobId)
-        throw new Error('生成任务已更新，请刷新页面后重新查看引用。');
+        throw new Error('保存记录已更新，请重新打开 Wiki 查看引用。');
       const snapshot = input.jobId ? state.job?.snapshot : state.manifest?.snapshot;
       return readWikiSource({
         ...input,
@@ -206,7 +159,6 @@ export function createWikiOperations(
     readOnly: false,
     execute: async (input) => {
       const path = await root(input);
-      if (store.active({ root: path })) throw new Error('生成过程中不能清理版本。');
       const directory = join(store.directory, 'history', digest({ text: path }));
       let names: string[];
       try {
@@ -241,7 +193,7 @@ export function createWikiOperations(
       const logs = await Promise.all(
         archives
           .filter((file) => file.name.startsWith('job-'))
-          .map((file) => modelInputLogName({ jobId: file.name.slice(4, -5) }))
+          .map((file) => file.name.replace(/\.json$/, '.model-input.jsonl'))
           .filter((name) => namesSet.has(name))
           .map(async (name) => ({ name, info: await stat(join(directory, name)) })),
       );

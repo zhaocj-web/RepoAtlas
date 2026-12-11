@@ -1,25 +1,17 @@
 import { realpath } from 'node:fs/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
-import { createWikiOperations, WikiEngine, WikiStore } from '@repo-atlas/wiki-runtime';
+import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import { readCodexWorkspaces } from '../workspaces/read-workspaces.ts';
-import { CodexModelClient } from './model-client.ts';
 
 export type RegisterWikiParams = {
   readonly server: McpServer;
   readonly databasePath: string;
   readonly directory: string;
-  readonly executable: string;
-  readonly codexHome: string;
 };
 /** 注册 Wiki 工具；所有项目读取和写入严格限定到 Codex 已登记根目录。 */
-export function registerWiki(params: RegisterWikiParams): WikiEngine {
+export function registerWiki(params: RegisterWikiParams): WikiStore {
   const server = params.server;
   const store = new WikiStore({ directory: params.directory });
-  const client = new CodexModelClient({
-    executable: params.executable,
-    codexHome: params.codexHome,
-    directory: params.directory,
-  });
   /** 从宿主数据库重新确认当前登记目录，错误不替换为空列表。 */
   async function registeredRoots(): Promise<readonly string[]> {
     const result = await readCodexWorkspaces({ databasePath: params.databasePath });
@@ -32,18 +24,7 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
     );
     return paths.flatMap((path) => (path.status === 'fulfilled' ? [path.value] : []));
   }
-  const engine = new WikiEngine({ store, client, registeredRoots });
-
-  const operations = createWikiOperations({
-    store,
-    client,
-    engine,
-    registeredRoots,
-    host: 'Codex',
-    provider: 'Codex / OpenAI',
-    modelNotice:
-      '使用 Codex 登录和内置模型；默认项取自模型目录。生成会话不继承其他 MCP、插件及项目执行规则。',
-  });
+  const operations = createWikiOperations({ store, registeredRoots, host: 'Codex' });
   for (const operation of operations) {
     server.registerTool(
       operation.name,
@@ -76,5 +57,5 @@ export function registerWiki(params: RegisterWikiParams): WikiEngine {
       },
     );
   }
-  return engine;
+  return store;
 }

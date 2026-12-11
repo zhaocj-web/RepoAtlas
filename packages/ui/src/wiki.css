@@ -113,6 +113,7 @@
     flex-shrink: 0;
   }
   .wiki-panel .management-trigger {
+    grid-column: 3;
     position: relative;
     width: 30px;
     height: 30px;
@@ -126,28 +127,6 @@
     position: absolute;
     top: 4px;
     right: 4px;
-  }
-  .project-status {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-left: auto;
-    color: var(--wiki-muted);
-    font-size: 11px;
-    white-space: nowrap;
-  }
-  .project-status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .project-status[data-status='done'] .project-status-dot {
-    background: light-dark(#27834b, #71c690);
-  }
-  .project-status:is([data-status='failed'], [data-status='interrupted'])
-    .project-status-dot {
-    background: light-dark(#be4242, #ed8989);
   }
   .project-view {
     background: var(--wiki-background);
@@ -274,42 +253,6 @@
     font-size: 11px;
     text-align: center;
     margin: 36px 6px;
-  }
-  .directory-loading {
-    display: flex;
-    align-items: flex-start;
-    gap: 7px;
-    margin: 6px 0;
-    padding: 8px;
-    border-radius: 8px;
-    background: var(--wiki-surface);
-    color: var(--wiki-muted);
-    font-size: 11px;
-    line-height: 1.6;
-    overflow-wrap: anywhere;
-  }
-  .wiki-spinner {
-    width: 10px;
-    height: 10px;
-    flex-shrink: 0;
-    border: 2px solid var(--wiki-line);
-    border-top-color: currentColor;
-    border-radius: 50%;
-  }
-  .directory-loading .wiki-spinner {
-    width: 12px;
-    height: 12px;
-    margin-top: 3px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .wiki-spinner {
-      animation: wiki-spin 0.9s linear infinite;
-    }
-  }
-  @keyframes wiki-spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
   .wiki-reader-column {
     background: var(--atlas-card);
@@ -576,38 +519,8 @@
   .page-pagination:empty {
     display: none;
   }
-  .wiki-management {
-    display: grid;
-    grid-template-columns: 148px minmax(0, 1fr);
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .management-nav {
-    background: var(--atlas-card);
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    padding: 4px 8px 16px;
-    overflow: auto;
-  }
-  .wiki-panel .management-nav button {
-    justify-content: flex-start;
-    text-align: left;
-    gap: 7px;
-    min-height: 32px;
-    padding: 7px 8px;
-    border: 0;
-    background: transparent;
-  }
-  .wiki-panel .management-nav button[aria-current='page'] {
-    background: var(--wiki-background);
-  }
-  .management-nav svg {
-    flex-shrink: 0;
-  }
   .management-content {
+    flex: 1;
     background: var(--atlas-card);
     min-height: 0;
     min-width: 0;
@@ -634,178 +547,6 @@
   .management-feedback[data-error='true'] {
     color: light-dark(#b13535, #f09494);
   }
-  .settings-description {
-    color: var(--wiki-muted);
-    font-size: 11px;
-    line-height: 1.7;
-    margin-bottom: 8px;
-  }
-
-  .wiki-task {
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--wiki-line);
-    margin-bottom: 20px;
-  }
-  .task-title {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .task-title h2 {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 16px;
-    margin: 6px 0 14px;
-  }
-  .status-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    border: 2px solid var(--wiki-muted);
-    flex-shrink: 0;
-  }
-  .task-progress {
-    --task-saved: color-mix(in srgb, var(--wiki-text) 38%, var(--wiki-background));
-    margin-bottom: 12px;
-  }
-  .task-progress-labels {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 12px;
-    margin-bottom: 6px;
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    color: var(--wiki-muted);
-  }
-  .task-progress-labels span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .task-progress-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-  }
-  .task-progress-track {
-    position: relative;
-    overflow: hidden;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--wiki-line);
-  }
-  .task-progress .saved {
-    background: var(--task-saved);
-  }
-  .task-progress .verified {
-    background: var(--wiki-text);
-  }
-  .task-progress-fill,
-  .task-progress-pending {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-  }
-  .task-progress-fill {
-    transform-origin: left center;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .task-progress-fill {
-      transition: transform 180ms ease-out;
-    }
-    .task-progress-pending {
-      width: 30%;
-      background: var(--task-saved);
-      animation: wiki-progress-sweep 1.5s linear infinite;
-    }
-  }
-  @keyframes wiki-progress-sweep {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(335%);
-    }
-  }
-  .task-message {
-    font-size: 11px;
-    line-height: 1.7;
-    white-space: pre-wrap;
-  }
-  .task-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    color: var(--wiki-muted);
-    font-size: 11px;
-    margin-top: 8px;
-    font-variant-numeric: tabular-nums;
-  }
-  .task-log {
-    margin-top: 16px;
-    font-size: 11px;
-  }
-  .task-log h3 {
-    margin: 0 0 6px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .task-log-list {
-    max-height: 216px;
-    overflow: auto;
-    overscroll-behavior: contain;
-    list-style: none;
-    margin: 0;
-    padding: 2px 10px;
-    border: 1px solid var(--wiki-line);
-    border-radius: 8px;
-    background: var(--wiki-surface);
-  }
-  .task-log-list:focus-visible {
-    outline: 2px solid var(--wiki-text);
-    outline-offset: 2px;
-  }
-  .task-log-list li {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 8px;
-    padding: 5px 0;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .task-log-list li + li {
-    border-top: 1px solid var(--wiki-line);
-  }
-  .task-log-list time {
-    color: var(--wiki-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .task-log-list li[data-level='warning'] > span {
-    color: light-dark(#795200, #f5cf79);
-  }
-  .task-log-list li[data-level='error'] > span {
-    color: light-dark(#b13535, #f09494);
-  }
-  .task-details {
-    font-size: 11px;
-    color: var(--wiki-muted);
-    margin-top: 8px;
-  }
-  .task-details p {
-    white-space: pre-wrap;
-    line-height: 1.7;
-    margin-top: 8px;
-  }
-  .actions {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
   .wiki-settings > h2 {
     font-size: 14px;
     margin-bottom: 4px;
@@ -825,20 +566,6 @@
     padding: 12px 0;
     border-bottom: 1px solid var(--wiki-line);
   }
-  .setting-label {
-    min-width: 120px;
-    flex: 1;
-  }
-  .setting-label > span {
-    font-size: 11px;
-  }
-  .setting-label small {
-    display: block;
-    color: var(--wiki-muted);
-    font-size: 11px;
-    line-height: 1.7;
-    margin-top: 4px;
-  }
   .setting-control {
     max-width: 54%;
     display: flex;
@@ -847,32 +574,6 @@
   .setting-control input[type='number'] {
     width: 112px;
     font-variant-numeric: tabular-nums;
-  }
-  .setting-control textarea {
-    width: 320px;
-    font-size: 11px;
-    resize: vertical;
-  }
-  .segmented {
-    display: inline-flex;
-    padding: 3px;
-    border: 1px solid var(--wiki-line);
-    border-radius: 18px;
-    white-space: nowrap;
-    gap: 2px;
-  }
-  .wiki-panel .segmented button {
-    border: 0;
-    background: transparent;
-    color: var(--wiki-muted);
-    border-radius: 18px;
-    padding: 4px 9px;
-    font-size: 11px;
-  }
-  .wiki-panel .segmented button[aria-pressed='true'] {
-    background: var(--wiki-text);
-    color: var(--wiki-background);
-    box-shadow: 0 1px 3px #0002;
   }
   .wiki-panel input.switch {
     appearance: none;
@@ -910,47 +611,6 @@
     opacity: 0.5;
     cursor: default;
   }
-  .model-picker label {
-    display: grid;
-    grid-template-columns: minmax(100px, 1fr) minmax(140px, 55%);
-    align-items: center;
-    gap: 16px;
-    padding: 12px 0;
-    min-height: 56px;
-    border-bottom: 1px solid var(--wiki-line);
-  }
-  .model-picker select {
-    width: 100%;
-    font-size: 11px;
-  }
-  .hook-hint {
-    margin: 7px 0 12px;
-  }
-  .execution-settings {
-    margin: 10px 0;
-  }
-  .execution-settings > summary {
-    font-size: 11px;
-    color: var(--wiki-muted);
-  }
-  .execution-settings .setting-row {
-    min-height: 46px;
-    padding: 7px 0;
-  }
-  .execution-settings .setting-label span {
-    font-size: 11px;
-  }
-  .settings-help {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    justify-content: space-between;
-    padding: 16px 0;
-  }
-  .settings-help button {
-    flex-shrink: 0;
-    font-size: 11px;
-  }
   .wiki-panel button.primary-button {
     background: var(--wiki-text);
     color: var(--wiki-background);
@@ -960,18 +620,8 @@
     opacity: 0.86;
     background: var(--wiki-text);
   }
-  .generation-actions {
-    display: flex;
-    gap: 7px;
-    flex-wrap: wrap;
-    margin-top: 6px;
-    padding-bottom: 20px;
-  }
-  .generation-actions p {
-    flex-basis: 100%;
-    margin-top: 4px;
-  }
   .cleanup {
+    margin-top: 16px;
     border-top: 1px solid var(--wiki-line);
     padding-top: 16px;
   }
@@ -1176,29 +826,8 @@
       background: transparent;
       border-right: 0;
     }
-    .project-status {
-      font-size: 11px;
-    }
-    .wiki-management {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-    .management-nav {
-      flex-direction: row;
-      padding: 0 8px 7px;
-      border-bottom: 1px solid var(--wiki-line);
-    }
-    .wiki-panel .management-nav button {
-      white-space: nowrap;
-      font-size: 11px;
-      padding: 6px;
-      min-height: 28px;
-    }
     .management-content {
       padding: 14px 12px 16px;
-    }
-    .task-title {
-      flex-wrap: wrap;
     }
     .management-save {
       gap: 7px;
@@ -1220,15 +849,8 @@
     .setting-row {
       gap: 8px;
     }
-    .setting-label {
-      min-width: 90px;
-    }
     .setting-control {
       max-width: 55%;
-    }
-    .model-picker label {
-      grid-template-columns: 1fr;
-      gap: 6px;
     }
     .wiki-cards-view > header {
       align-items: stretch;
@@ -1236,14 +858,6 @@
     }
     .wiki-cards-grid {
       grid-template-columns: 1fr;
-    }
-    .settings-help {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .task-title h2 {
-      font-size: 15px;
     }
   }
 

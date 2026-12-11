@@ -1,4 +1,4 @@
-import { cp, readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 /** 把共享核心和 MCP 依赖包含在单个产物内，使 Codex 插件可以独立分发。 */
@@ -121,9 +121,12 @@ async function buildDeepSeekPlugin(): Promise<void> {
 
 await buildCodexPlugin();
 await buildDeepSeekPlugin();
+// 构建目录可能保留旧版本的生成 Skill，打包前从产物中移除。
 await Promise.all(
-  ['packages/wiki-runtime/dist', 'plugins/codex/dist', 'plugins/deepseek/dist'].map(
-    (directory) =>
-      cp('packages/wiki-runtime/skills', `${directory}/skills`, { recursive: true }),
-  ),
+  [
+    'packages/wiki-runtime/dist',
+    'plugins/codex/dist',
+    'plugins/deepseek/dist',
+    'plugins/codex/dist/plugin/dist',
+  ].map((directory) => rm(`${directory}/skills`, { recursive: true, force: true })),
 );
