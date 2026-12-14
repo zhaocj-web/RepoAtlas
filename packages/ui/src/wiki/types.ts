@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { WikiModel, WikiProject, WikiPreferences } from '@repo-atlas/wiki';
+import type { AnalysisEvidence } from '@repo-atlas/wiki';
+import type { CallParams } from '../repo-atlas-app.tsx';
 export type WikiAction = 'save' | 'export' | 'cleanupPreview' | 'cleanup';
 /** 公共管理内容交给对应插件承载，不依赖具体弹窗实现。 */
 export type RenderManagementParams = {
@@ -12,6 +14,8 @@ export type RenderManagementParams = {
 };
 
 export type WikiPanelProps = {
+  readonly onEvidence: (params: { readonly evidence: AnalysisEvidence }) => void;
+  readonly call: (params: CallParams) => Promise<unknown>;
   readonly renderManagement: (params: RenderManagementParams) => ReactNode;
   readonly onBack: () => void;
   readonly project: WikiProject;

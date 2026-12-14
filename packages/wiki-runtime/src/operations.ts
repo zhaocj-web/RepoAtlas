@@ -14,6 +14,10 @@ import { readWikiSource } from './source-reader.ts';
 import type { WikiStore } from './store.ts';
 import { digest } from './source-file.ts';
 import { exportWiki } from './export.ts';
+import { analysisConfigSchema } from '@repo-atlas/wiki';
+import { ProjectAnalysisAgent } from './understanding/agent.ts';
+import type { AnalysisModel } from './understanding/agent.ts';
+import { AnalysisSourceTools } from './understanding/source-tools.ts';
 
 const rootInput = z.object({ root: z.string().min(1) });
 type RootParams = z.infer<typeof rootInput>;
@@ -64,6 +68,7 @@ type WikiOperationsParams = {
   readonly registeredRoots: () => Promise<readonly string[]>;
   readonly host: string;
   readonly listModels: () => Promise<readonly WikiModel[]>;
+  readonly analysisModel: AnalysisModel;
 };
 
 /** 把共用 Wiki 操作交给宿主桥接，校验输入和当前登记根目录。 */
@@ -72,6 +77,12 @@ export function createWikiOperations(
 ): readonly WikiOperation[] {
   const store = params.store;
   const operations: WikiOperation[] = [];
+  const analyst = new ProjectAnalysisAgent({
+    store,
+    model: params.analysisModel,
+    registeredRoots: params.registeredRoots,
+  });
+  store.onClose = () => analyst.close();
 
   /** 解析真实路径，输入必须是已登记根目录。 */
   async function root(input: RootParams): Promise<string> {
@@ -89,6 +100,100 @@ export function createWikiOperations(
     });
   }
 
+  for (const tool of ['browse', 'find', 'search', 'read'] as const) {
+    register({
+      name: `source_${tool}`,
+      title: {
+        browse: '浏览源码目录',
+        find: '查找源码文件',
+        search: '搜索源码文本',
+        read: '按行读取源码',
+      }[tool],
+      description:
+        '仅在明确选择的已登记根目录内按需检索当前源码。返回截断、失败与来源哈希；不跟随符号链接，不读取凭证。search 是字面文本匹配，find 按文件路径片段或 glob 匹配；read 使用 ranges 成组读取，每段最多 250 行。此调用独立于后台分析任务。',
+      schema: z.object({
+        ...rootInput.shape,
+        path: z.string().default(''),
+        query: z.string().default(''),
+        depth: z.number().int().min(1).max(4).default(1),
+        offset: z.number().int().min(0).default(0),
+        ranges: z
+          .array(
+            z.object({
+              path: z.string(),
+              startLine: z.number().int().positive(),
+              endLine: z.number().int().positive(),
+            }),
+          )
+          .max(8)
+          .default([]),
+      }),
+      readOnly: true,
+      execute: async (input) => {
+        const path = await root(input);
+        const sources = new AnalysisSourceTools({
+          root: path,
+          exclude: store.read({ root: path }).settings.exclude,
+          signal: AbortSignal.timeout(60000),
+          onEvidence: () => {
+            /* 独立检索返回完整证据，不改写后台分析检查点。 */
+          },
+        });
+        return sources.execute({ call: { ...input, tool } });
+      },
+    });
+  }
+
+  register({
+    name: 'understanding_start',
+    title: '开始项目理解',
+    description:
+      '仅在用户明确选择已登记根目录并要求分析项目后调用。按需检索当前源码，保存独立的项目理解、证据和未知项；不生成 Wiki。',
+    schema: z.object({
+      ...rootInput.shape,
+      config: analysisConfigSchema.unwrap().partial().optional(),
+    }),
+    readOnly: false,
+    execute: async (input) => {
+      const path = await root(input);
+      const settings = store.read({ root: path }).settings;
+      const config = analysisConfigSchema.parse({
+        exclude: settings.exclude,
+        model: settings.model,
+        language: settings.language,
+        timeoutMs: settings.totalTimeoutMs,
+        ...input.config,
+      });
+      return { run: analyst.start({ root: path, config }) };
+    },
+  });
+  register({
+    name: 'understanding_status',
+    title: '读取项目理解与分析进度',
+    schema: z.object({ ...rootInput.shape, id: z.string().optional() }),
+    readOnly: true,
+    execute: async (input) => {
+      const path = await root(input);
+      const run = store.readAnalysis({
+        root: path,
+        ...(input.id ? { id: input.id } : {}),
+      });
+      return {
+        status: run ? 'success' : 'empty',
+        run,
+        records: store.listAnalyses({ root: path }),
+      };
+    },
+  });
+  register({
+    name: 'understanding_cancel',
+    title: '取消项目分析',
+    schema: z.object({ ...rootInput.shape, id: z.string().min(1) }),
+    readOnly: false,
+    execute: async (input) => ({
+      run: analyst.cancel({ ...input, root: await root(input) }),
+    }),
+  });
   register({
     name: 'wiki_models',
     title: '读取宿主模型列表',

@@ -997,3 +997,84 @@
     line-height: 1.6;
   }
 }
+
+.repo-atlas .understanding-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--atlas-line);
+}
+.repo-atlas .understanding-tabs [aria-current='page'] {
+  font-weight: 600;
+}
+.repo-atlas .understanding-panel {
+  flex: 1;
+  overflow: auto;
+  height: 100%;
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding: 20px;
+  width: 100%;
+  min-width: 0;
+  line-height: 1.6;
+  scrollbar-width: thin;
+}
+.repo-atlas .understanding-panel::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+.repo-atlas .understanding-panel::-webkit-scrollbar-thumb {
+  background: var(--atlas-line);
+  border-radius: 8px;
+}
+.repo-atlas .understanding-panel h3 {
+  margin-top: 24px;
+}
+.repo-atlas .understanding-panel details {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--atlas-line);
+}
+.repo-atlas .understanding-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.repo-atlas .understanding-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.repo-atlas .understanding-panel p {
+  overflow-wrap: anywhere;
+}
+.repo-atlas .understanding-claims {
+  padding-left: 20px;
+}
+.repo-atlas .understanding-claims li {
+  margin: 12px 0;
+}
+.repo-atlas .understanding-claims p {
+  margin: 4px 0;
+}
+.repo-atlas .understanding-evidence-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.repo-atlas .understanding-evidence-links button {
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 12px;
+}
+.repo-atlas .understanding-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.repo-atlas .source-fingerprint {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: var(--atlas-muted);
+  font-size: 11px;
+}

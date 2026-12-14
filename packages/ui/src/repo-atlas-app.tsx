@@ -6,6 +6,8 @@ import { WorkspacePanel } from './workspaces/workspace-panel.tsx';
 import type { WorkspacePanelState } from './workspaces/workspace-panel.tsx';
 import { WikiPanel } from './wiki/wiki-panel.tsx';
 import type { WikiAction, WikiPanelProps } from './wiki/types.ts';
+import { SourcePanel } from './wiki/source-panel.tsx';
+import type { SourceSnapshot } from './wiki/source-panel.tsx';
 
 type RepoAtlasAppProps = {
   readonly call: (params: CallParams) => Promise<unknown>;
@@ -41,10 +43,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [source, setSource] = useState<{
-    readonly title: string;
-    readonly text: string;
-  } | null>(null);
+  const [source, setSource] = useState<SourceSnapshot | null>(null);
   const [cleanup, setCleanup] = useState<z.infer<typeof cleanupSchema> | null>(null);
   const activeRoot = useRef(root);
   const actionPending = useRef(false);
@@ -154,11 +153,18 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
   async function openSource(params: SourceParams): Promise<void> {
     try {
       const result = z
-        .object({ path: z.string(), startLine: z.number(), text: z.string() })
+        .object({
+          path: z.string(),
+          startLine: z.number(),
+          text: z.string(),
+          hash: z.string(),
+        })
         .parse(await call({ name: 'wiki_source', args: { root, ...params } }));
       if (activeRoot.current === root)
         setSource({
           title: `${result.path}:L${result.startLine}`,
+          hash: result.hash,
+          needsConfirmation: false,
           text: result.text
             .split('\n')
             .map((line, index) => `${result.startLine + index}  ${line}`)
@@ -203,6 +209,18 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
         </p>
       ) : (
         <WikiPanel
+          call={call}
+          onEvidence={(params) =>
+            setSource({
+              title: `${params.evidence.path}:L${params.evidence.startLine}–${params.evidence.endLine}`,
+              hash: params.evidence.hash,
+              needsConfirmation: params.evidence.needsConfirmation,
+              text: params.evidence.text
+                .split('\n')
+                .map((line, index) => `${params.evidence.startLine + index}  ${line}`)
+                .join('\n'),
+            })
+          }
           key={root}
           renderManagement={props.renderManagement}
           onBack={() => {
@@ -229,17 +247,7 @@ export function RepoAtlasApp(props: RepoAtlasAppProps) {
           }}
         />
       )}
-      {source && (
-        <section className="source-panel" aria-label="源码引用快照">
-          <div className="panel-heading">
-            <h2>{source.title}</h2>
-            <button type="button" onClick={() => setSource(null)}>
-              关闭引用
-            </button>
-          </div>
-          <pre>{source.text}</pre>
-        </section>
-      )}
+      {source && <SourcePanel source={source} onClose={() => setSource(null)} />}
     </main>
   );
 }

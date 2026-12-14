@@ -8,6 +8,7 @@ import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import type { WikiOperation } from '@repo-atlas/wiki-runtime';
 import { listDeepSeekModels } from './list-models.ts';
 import { readDeepSeekWorkspaces } from '../workspaces/read-workspaces.ts';
+import { callDeepSeekAnalysis } from './analysis-model.ts';
 
 type RegisterWikiParams = { readonly context: Context };
 const rpcRequestSchema = z.object({
@@ -96,6 +97,7 @@ export function registerWiki(params: RegisterWikiParams): void {
     registeredRoots,
     host: 'DSH',
     listModels: () => listDeepSeekModels({ context }),
+    analysisModel: (input) => callDeepSeekAnalysis({ ...input, context }),
   });
   const rpc = new Map<string, WikiOperation['execute']>();
   rpc.set('repo-atlas.list_workspaces', async () => ({ ...readWorkspaces() }));

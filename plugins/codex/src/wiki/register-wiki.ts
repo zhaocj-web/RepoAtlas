@@ -4,6 +4,7 @@ import { createWikiOperations, WikiStore } from '@repo-atlas/wiki-runtime';
 import { readCodexWorkspaces } from '../workspaces/read-workspaces.ts';
 import { listCodexModels } from './list-models.ts';
 import type { ListModelsParams } from './list-models.ts';
+import { callCodexAnalysis } from './analysis-model.ts';
 
 export type RegisterWikiParams = {
   readonly server: McpServer;
@@ -30,6 +31,7 @@ export function registerWiki(params: RegisterWikiParams): WikiStore {
     registeredRoots,
     host: 'Codex',
     listModels: () => listCodexModels(params),
+    analysisModel: (input) => callCodexAnalysis({ ...input, host: params }),
   });
   for (const operation of operations) {
     server.registerTool(

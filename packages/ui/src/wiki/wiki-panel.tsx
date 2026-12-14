@@ -3,6 +3,7 @@ import type { WikiPanelProps } from './types.ts';
 import { WikiManagement } from './wiki-management.tsx';
 import { WikiReader } from './wiki-reader.tsx';
 import { AtlasIcon } from '../atlas-icon.tsx';
+import { ProjectUnderstandingPanel } from './project-understanding.tsx';
 export type { WikiAction, WikiPanelProps } from './types.ts';
 
 /** 展示已保存的 Wiki 和知识卡片，管理弹窗由宿主承载。 */
@@ -10,6 +11,7 @@ export function WikiPanel(props: WikiPanelProps) {
   const [manageOpen, setManageOpen] = useState(false);
   const managementId = useId();
   const [selected, setSelected] = useState('');
+  const [view, setView] = useState<'wiki' | 'understanding'>('understanding');
   const name = props.project.root.split('/').filter(Boolean).at(-1) ?? '项目';
   const notices = (
     <>
@@ -60,15 +62,40 @@ export function WikiPanel(props: WikiPanelProps) {
         </button>
       </header>
       {!manageOpen && notices}
+      <nav className="understanding-tabs" aria-label="项目内容">
+        <button
+          type="button"
+          aria-current={view === 'understanding' ? 'page' : undefined}
+          onClick={() => setView('understanding')}
+        >
+          项目理解
+        </button>
+        <button
+          type="button"
+          aria-current={view === 'wiki' ? 'page' : undefined}
+          onClick={() => setView('wiki')}
+        >
+          已保存 Wiki
+        </button>
+      </nav>
       <div className="project-view">
-        <WikiReader
-          manifest={props.project.manifest}
-          job={props.project.job}
-          selected={selected}
-          onSelect={(params) => setSelected(params.id)}
-          onSource={props.onSource}
-          onManage={() => setManageOpen(true)}
-        />
+        {view === 'understanding' ? (
+          <ProjectUnderstandingPanel
+            root={props.project.root}
+            call={props.call}
+            onEvidence={props.onEvidence}
+            disabled={props.busy}
+          />
+        ) : (
+          <WikiReader
+            manifest={props.project.manifest}
+            job={props.project.job}
+            selected={selected}
+            onSelect={(params) => setSelected(params.id)}
+            onSource={props.onSource}
+            onManage={() => setManageOpen(true)}
+          />
+        )}
       </div>
       {props.renderManagement({
         id: managementId,
